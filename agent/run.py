@@ -282,7 +282,7 @@ def main():
     repos = [r if isinstance(r, dict) else {"repo": r} for r in cfg["repos"]]
     if not repos:
         sys.exit("Nenhum repositório em config.json")
-    per_key = int(cfg.get("tasks_per_key_per_day", 1))
+    per_key = int(cfg.get("tasks_per_key_per_day", 5))
     state = load_state()
 
     # Rodízio: cada dia começa por um repositório diferente.
@@ -290,10 +290,16 @@ def main():
     queue = repos[offset:] + repos[:offset]
     qi = 0
 
+    # Cada repositório é trabalhado no máximo uma vez por execução, para não abrir
+    # PRs conflitantes no mesmo código. O agente continua até os créditos
+    # acabarem, até a lista de repositórios terminar ou até o limite por chave.
     for ki, key in enumerate(keys or ["dry-run"]):
         client = ManusClient(key)
         for _ in range(per_key):
-            repo_cfg = queue[qi % len(queue)]
+            if qi >= len(queue):
+                log("Todos os repositórios já foram trabalhados hoje.")
+                return
+            repo_cfg = queue[qi]
             qi += 1
             log(f"Chave #{ki + 1} -> {repo_cfg['repo']}")
             try:

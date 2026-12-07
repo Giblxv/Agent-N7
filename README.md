@@ -35,7 +35,7 @@ Edite o `config.json`:
     { "repo": "seu-usuario/meu-app", "focus": "melhorar performance", "test_command": "npm ci && npm test" },
     "seu-usuario/outro-projeto"
   ],
-  "tasks_per_key_per_day": 1
+  "tasks_per_key_per_day": 5
 }
 ```
 
@@ -45,7 +45,7 @@ Edite o `config.json`:
 | `focus` | o que pedir à Manus naquele repositório (sem isso, usa `default_focus`) |
 | `test_command` | comando de teste. Se falhar, o PR não é aberto (`skip_pr_if_tests_fail`) |
 | `base_branch` | branch de destino do PR (padrão: branch principal) |
-| `tasks_per_key_per_day` | quantas tarefas cada chave faz por dia. Aumente se os créditos diários sobrarem |
+| `tasks_per_key_per_day` | limite de tarefas por chave por dia. O agente para antes, quando os 300 créditos acabam ou quando todos os repositórios já foram trabalhados |
 | `max_files_per_task` | limite de arquivos alterados por PR |
 | `max_context_bytes` | quanto código é enviado à Manus (mais código gasta mais créditos) |
 | `draft_prs` | abre os PRs como rascunho |
@@ -55,7 +55,7 @@ Vá em **Actions → Agente N7 (Manus) → Run workflow**.
 - Com **dry_run** marcado, ele só mostra o prompt e não gasta créditos.
 - Sem dry_run, faz o trabalho de verdade.
 
-Depois disso, ele roda sozinho todo dia às 06:17 (horário de Brasília). Para mudar o horário, edite o `cron` em `.github/workflows/agent.yml`.
+Depois disso, ele roda sozinho todo dia às 09:20 (horário de Brasília), logo depois que a Manus libera os 300 créditos grátis das 9h. Para mudar o horário, edite o `cron` em `.github/workflows/agent.yml`.
 
 ## Rodar no seu computador
 
@@ -80,6 +80,6 @@ Precisa só de Python 3.9+ e git, sem dependências extras.
 O histórico de tarefas fica em `state/history.json`. O agente usa esse histórico para não pedir a mesma melhoria duas vezes.
 
 ## Observações
-- **Créditos:** confira no painel da Manus se as chamadas pela API usam os créditos diários gratuitos do seu plano. Se algum dia sobrarem créditos, aumente `tasks_per_key_per_day`.
+- **Créditos:** a Manus libera 300 créditos grátis todo dia às 9h. O agente roda às 9h20 e vai fazendo tarefas até os créditos acabarem. Uma tarefa costuma gastar algumas dezenas de créditos, mais em repositórios grandes. Para gastar menos por tarefa, diminua `max_context_bytes`. Confira no painel da Manus se as chamadas pela API usam esses créditos diários.
 - **Segurança:** os testes rodam o código gerado sem as chaves no ambiente, e caminhos fora do repositório são ignorados. Mesmo assim, revise todo PR antes do merge.
 - **Várias contas:** use mais de uma conta só se os termos de uso da Manus permitirem.

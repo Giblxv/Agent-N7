@@ -10,7 +10,7 @@
     "seu-usuario/outro-repositorio"
   ],
   "default_focus": "encontrar e corrigir bugs, melhorar tratamento de erros, legibilidade e adicionar testes onde faltar",
-  "tasks_per_key_per_day": 1,
+  "tasks_per_key_per_day": 5,
   "max_files_per_task": 8,
   "max_context_bytes": 400000,
   "max_file_bytes": 60000,

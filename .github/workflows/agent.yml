@@ -2,8 +2,9 @@ name: Agente N7 (Manus)
 
 on:
   schedule:
-    # Todo dia às 09:17 UTC (06:17 em Brasília), depois que os créditos diários renovam
-    - cron: "17 9 * * *"
+    # Todo dia às 12:20 UTC = 09:20 em Brasília, logo depois que a Manus
+    # libera os 300 créditos grátis (9h). Ajuste se o seu fuso for outro.
+    - cron: "20 12 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
