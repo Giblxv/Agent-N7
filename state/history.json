@@ -95,10 +95,399 @@
       "next_ideas": [],
       "result": "sem patch",
       "date": "2026-12-08T12:06:02"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 11,
+      "task": "AZS7RoE8iLnt47ts59uc6g",
+      "title": "POST resiliente a desconexões do cliente",
+      "area": "confiabilidade do servidor",
+      "next_ideas": [
+        "Adicionar métricas internas para distinguir cancelamentos de clientes de falhas reais do servidor.",
+        "Avaliar limite de taxa mínima para uploads lentos sem prejudicar conexões móveis legítimas.",
+        "Adicionar um teste de integração com socket real que feche a conexão durante uma resposta POST.",
+        "Revisar limites e timeouts do servidor para cenários de muitos clientes simultâneos."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T18:28:25"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 12,
+      "task": "fU8nvf8Ay7LxrydbvNCz4P",
+      "title": "Métricas locais para distinguir desconexões e falhas do servidor",
+      "area": "observabilidade e confiabilidade do servidor",
+      "next_ideas": [
+        "Adicionar latência agregada por faixa de status ao diagnóstico.",
+        "Criar um teste de integração com socket real que feche a conexão durante uma resposta POST.",
+        "Adicionar uma política opcional de expiração ou rotação dos contadores durante execuções longas."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T18:38:31"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 13,
+      "task": "NuK5hbkQzYLseVk24Myg7A",
+      "title": "Rejeitar bytes excedentes em arquivos PRT",
+      "area": "Robustez da leitura e validação de PRT",
+      "next_ideas": [
+        "Adicionar testes para valores reservados inválidos no cabeçalho PRT, após confirmar compatibilidade com arquivos de referência.",
+        "Testar leituras de PRT durante substituição concorrente do arquivo para garantir erros controlados.",
+        "Criar fixtures pequenas derivadas de arquivos PRT conhecidos para validar diferentes dimensões e alinhamentos."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T18:47:03"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 14,
+      "task": "7PuM5kAMzmA7iSPrCVqTYC",
+      "title": "Validar digests no histórico de artes repetidas",
+      "area": "Robustez do histórico persistido",
+      "next_ideas": [
+        "Avaliar a validação de outros campos numéricos do histórico persistido, incluindo largura e timestamps extremos.",
+        "Adicionar testes específicos para o limite de tamanho e para arquivos de histórico truncados.",
+        "Considerar testes de propriedade com dados JSON malformados para reforçar a robustez dos carregadores de estado."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T19:00:48"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 15,
+      "task": "Yts8yn7QgqRTu4mjAbbmx2",
+      "title": "Persistir publicações atômicas após rename",
+      "area": "Durabilidade de configuração, outbox e journals",
+      "next_ideas": [
+        "Adicionar testes de falha injetada em cada etapa de gravação, rename e fsync, verificando o estado recuperado.",
+        "Documentar as garantias de durabilidade por plataforma e filesystem.",
+        "Medir o custo de sincronização em discos lentos durante gravações frequentes da outbox."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T19:11:57"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 16,
+      "task": "PNe4FJnnWUzEYs46VoSbGn",
+      "title": "Neutralização de fórmulas no CSV",
+      "area": "Relatórios e segurança da exportação",
+      "next_ideas": [
+        "Adicionar testes para importação segura de CSVs mensais legados com conteúdo inesperado.",
+        "Documentar e testar a neutralização de campos textuais em outros formatos de exportação, caso sejam adicionados."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T19:28:53"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 17,
+      "task": "jwmr8i8RTpXRgY3mdbRRsb",
+      "title": "Leitura resiliente de relatórios CSV",
+      "area": "Relatórios e testes",
+      "next_ideas": [
+        "Adicionar testes para cabeçalhos ausentes ou incompatíveis.",
+        "Avaliar limites explícitos para campos excessivamente grandes em CSV.",
+        "Testar arquivos mensais com bytes UTF-8 inválidos em posições diferentes."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T19:37:15"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 18,
+      "task": "5bfT7W48ii3vfvec64GemP",
+      "title": "Validar campos de controle do cabeçalho PRT",
+      "area": "Robustez da leitura de PRT",
+      "next_ideas": [
+        "Verificar se os bits de padding no último byte de cada plano PRT são zero.",
+        "Adicionar testes de leitura de cabeçalhos PRT truncados em cada fronteira de palavra.",
+        "Documentar exemplos de cabeçalhos aceitos e rejeitados."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T19:45:56"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 19,
+      "task": "Sf8qKnWc4RxiKGWmBSXm9x",
+      "title": "Recuperação do observador da hot-folder",
+      "area": "Confiabilidade da hot-folder",
+      "next_ideas": [
+        "Avaliar testes para falhas de emissores de eventos que não encerrem a thread principal do observer.",
+        "Adicionar teste de integração do loop watch confirmando que novas artes são processadas após a recuperação."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T19:54:58"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 20,
+      "task": "bAC3FGkQn5mtp35gPqLiBn",
+      "title": "Validar padding dos planos PRT",
+      "area": "Robustez da leitura de PRT",
+      "next_ideas": [
+        "Verificar se a validação de padding precisa ser aplicada também durante a recuperação de PRTs sem decodificar linhas.",
+        "Documentar exemplos de PRTs válidos e inválidos, incluindo as fronteiras de n_dots.",
+        "Adicionar testes de leitura de cabeçalhos PRT truncados em cada fronteira de palavra."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T20:03:20"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 21,
+      "task": "RfzhgQYjc8nM9m8wAxWV4z",
+      "title": "Limite explícito para campos CSV",
+      "area": "Relatórios e resiliência da leitura CSV",
+      "next_ideas": [
+        "Avaliar um orçamento total de bytes por leitura do relatório mensal.",
+        "Adicionar testes para registros CSV multiline próximos do limite."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T20:12:43"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 22,
+      "task": "LXt6zyrqCaDLDinRG9T3gW",
+      "title": "Limite agregado para leitura de relatórios",
+      "area": "Resiliência de relatórios CSV",
+      "next_ideas": [
+        "Adicionar uma métrica ou aviso quando uma exportação diária atingir o orçamento de bytes.",
+        "Cobrir registros CSV multiline próximos do limite de tamanho por campo.",
+        "Avaliar a paginação do histórico mensal para evitar acumular grandes resultados em memória."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T20:22:04"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 23,
+      "task": "htjnvSSDGoEzNfrCCwudAB",
+      "title": "Content-Length extremo não interrompe POST",
+      "area": "Confiabilidade do servidor HTTP",
+      "next_ideas": [
+        "Adicionar teste de integração HTTP para Content-Length decimal excessivo e confirmar a resposta e o fechamento da conexão.",
+        "Testar cabeçalhos Content-Length inválidos com caracteres Unicode numéricos.",
+        "Avaliar a rejeição explícita de requisições com cabeçalhos Content-Length duplicados ou conflitantes."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T20:31:27"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 24,
+      "task": "EvhNrxCD2oFK4c3LVZcpoC",
+      "title": "Validar Content-Length como decimal ASCII",
+      "area": "Robustez e testes do servidor HTTP",
+      "next_ideas": [
+        "Adicionar testes de integração com Content-Length duplicados ou conflitantes.",
+        "Testar requisições reais com cabeçalhos malformados e verificar a resposta e o fechamento da conexão.",
+        "Verificar como o servidor lida com Transfer-Encoding combinado com Content-Length."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T20:40:48"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 25,
+      "task": "ZGUuajqQichGK5fhPRGDtW",
+      "title": "Rejeitar framing HTTP ambíguo em POSTs",
+      "area": "testes e confiabilidade do servidor HTTP",
+      "next_ideas": [
+        "Adicionar uma métrica específica para requisições rejeitadas por framing HTTP.",
+        "Cobrir limites agregados de quantidade e tamanho dos cabeçalhos HTTP.",
+        "Adicionar testes para headers obsoletos com folding, espaços inválidos e versões HTTP incompatíveis."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T20:50:17"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 26,
+      "task": "QSvJQTB7XFnXLuMXw37t2v",
+      "title": "Limites agregados para cabeçalhos HTTP",
+      "area": "robustez e confiabilidade do servidor HTTP",
+      "next_ideas": [
+        "Adicionar métrica específica para requisições rejeitadas por excesso de cabeçalhos.",
+        "Cobrir explicitamente versões HTTP incompatíveis e request-lines malformadas.",
+        "Adicionar testes de integração para headers obsoletos com folding.",
+        "Avaliar limites e respostas para cabeçalhos individuais próximos do limite do parser.",
+        "Adicionar teste multiplataforma do comportamento de fechamento da conexão no Windows."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T20:59:58"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 27,
+      "task": "5f2H3KPdxoVPYEYiH5tEMu",
+      "title": "Leitura fatiada de linhas PRT",
+      "area": "robustez e desempenho da leitura de PRT",
+      "next_ideas": [
+        "Adicionar benchmark comparando tempo e espaço de endereçamento entre leituras completas e leituras fatiadas.",
+        "Avaliar a liberação explícita do memmap em plataformas Windows durante consultas repetidas.",
+        "Adicionar testes de leitura de fatias consecutivas e não consecutivas em PRTs esparsos."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T21:08:21"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 28,
+      "task": "UYsrYJcuneZ2Eg8xHkqMgZ",
+      "title": "Liberação determinística das fatias PRT",
+      "area": "Robustez e desempenho da leitura de PRT no Windows",
+      "next_ideas": [
+        "Adicionar uma verificação de integração no Windows que renomeie ou remova o PRT imediatamente após uma sequência de leituras fatiadas.",
+        "Avaliar um wrapper interno baseado em mmap e ndarray para evitar dependência de atributos privados do numpy.memmap.",
+        "Adicionar métricas opcionais de tempo e pico de memória para consultas fatiadas em folhas PRT grandes."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T21:17:04"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 29,
+      "task": "DdTDHqQK2xdzWRXSBKS6hw",
+      "title": "Fechamento determinístico de assets HTTP",
+      "area": "confiabilidade do servidor",
+      "next_ideas": [
+        "Adicionar métricas opcionais de leituras e falhas dos assets do painel.",
+        "Avaliar envio em streaming para thumbnails próximos do limite de 10 MiB.",
+        "Adicionar teste de concorrência para requisições simultâneas ao mesmo thumbnail."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T21:25:45"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 30,
+      "task": "HEUULDboNCz6y3f6bsdsHk",
+      "title": "Métricas locais para assets do painel",
+      "area": "observabilidade e confiabilidade do servidor",
+      "next_ideas": [
+        "Adicionar medição opcional de latência agregada para leituras de assets.",
+        "Adicionar um teste de concorrência para o primeiro carregamento simultâneo do mesmo asset.",
+        "Avaliar um limite de memória agregado para o cache de assets em instalações com muitos recursos do painel."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T21:37:57"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 31,
+      "task": "itrTuJwbfGSn3yX2A5gwoF",
+      "title": "Limite agregado para o cache de assets do painel",
+      "area": "Confiabilidade e uso de memória do painel",
+      "next_ideas": [
+        "Adicionar teste de concorrência para o primeiro carregamento simultâneo do mesmo asset.",
+        "Medir opcionalmente latência e taxa de evicção do cache sem registrar nomes ou conteúdos."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T21:45:58"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 32,
+      "task": "BreFzhKKNvTA2CGsdtwSP5",
+      "title": "Sessões do painel seguras contra concorrência",
+      "area": "confiabilidade do servidor HTTP e testes",
+      "next_ideas": [
+        "Adicionar um teste de integração com requisições HTTP reais autenticando e encerrando sessões simultaneamente.",
+        "Medir opcionalmente a quantidade de sessões ativas e expirações sem registrar tokens.",
+        "Testar o encerramento do servidor enquanto uma requisição autenticada está em andamento."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T21:55:01"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 33,
+      "task": "8yttyWNk57CTuhk7Ayz6JD",
+      "title": "Descartar eventos antigos ao trocar a hot-folder",
+      "area": "confiabilidade da hot-folder",
+      "next_ideas": [
+        "Adicionar injeção de falha para observer.start() e verificar a recuperação após o intervalo de retry.",
+        "Criar um teste Windows para repetidas trocas de hot-folder e encerramento dos threads do watchdog.",
+        "Testar troca de diretório durante recuperação de arquivos deixados em .autorip_processing."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T22:03:22"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 34,
+      "task": "iLzMtBWzzQx86eGcxArz3p",
+      "title": "Deduplicação concorrente do carregamento de assets do painel",
+      "area": "confiabilidade e desempenho do painel",
+      "next_ideas": [
+        "Adicionar uma métrica opcional e agregada para quantificar carregamentos coalescidos sem registrar nomes de assets.",
+        "Testar explicitamente a recuperação de waiters quando a leitura do asset falha com uma exceção inesperada.",
+        "Avaliar pré-carregamento controlado dos assets críticos na inicialização do painel, mantendo o limite agregado de memória."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T22:12:23"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 35,
+      "task": "Giyh9zuzdV8hCEDbt8tbcp",
+      "title": "Propagação de falhas no carregamento concorrente de assets",
+      "area": "confiabilidade do servidor e testes do painel",
+      "next_ideas": [
+        "Adicionar uma métrica agregada opcional para quantificar quantos carregamentos foram coalescidos sem registrar nomes de assets.",
+        "Avaliar pré-carregamento controlado dos assets críticos na inicialização, respeitando o limite agregado de memória.",
+        "Adicionar um teste de integração com requisições HTTP reais autenticando e encerrando sessões simultaneamente."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T22:21:26"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 36,
+      "task": "E4MtcRrT5aHt4iJWoprwGD",
+      "title": "Métrica agregada de leituras coalescidas de assets",
+      "area": "observabilidade e confiabilidade do painel",
+      "next_ideas": [
+        "Adicionar uma métrica opcional de duração agregada das leituras de assets, sem registrar nomes ou caminhos.",
+        "Adicionar um teste de integração com requisições HTTP reais concorrentes verificando o snapshot de diagnóstico.",
+        "Avaliar uma visualização compacta da pressão de coalescimento no diagnóstico local do painel."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-08T22:31:11"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 10
+    "Giblxv/Autorip": 36
   },
-  "sem_creditos_ate": "2026-12-08T14:06+00:00"
+  "sem_creditos_ate": "2026-12-09T12:00+00:00"
 }
