@@ -1,0 +1,54 @@
+{
+  "runs": [
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 1,
+      "task": "9m6MvruJNzycXRPCmx3psB",
+      "title": "Ciclo automático",
+      "area": "",
+      "next_ideas": [],
+      "result": "sem patch",
+      "date": "2026-12-08T02:58:59"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 2,
+      "task": "PCitfJUwRbpXeHmrBXEvKu",
+      "title": "Ciclo automático",
+      "area": "",
+      "next_ideas": [],
+      "result": "sem patch",
+      "date": "2026-12-08T03:11:59"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 3,
+      "task": "XtbsBY5GZV6kZcgnYzXNk4",
+      "title": "Ciclo automático",
+      "area": "",
+      "next_ideas": [],
+      "result": "sem patch",
+      "date": "2026-12-08T03:19:51"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 4,
+      "result": "erro manus: HTTP 404 em /v1/tasks/kbLkpXD8mmjtWuxbE7oE7w: {\"code\":5, \"message\":\"task not found\", \"details\":[]}",
+      "date": "2026-12-08T03:19:56"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 5,
+      "task": "JdQMNbjq3VLtLFtdo6jXNU",
+      "title": "Ciclo automático",
+      "area": "",
+      "next_ideas": [],
+      "result": "sem patch",
+      "date": "2026-12-08T03:33:54"
+    }
+  ],
+  "cycles": {
+    "Giblxv/Autorip": 5
+  },
+  "sem_creditos_ate": "2026-12-08T05:33+00:00"
+}
