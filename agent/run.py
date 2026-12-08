@@ -292,6 +292,8 @@ def load_keys():
 
 def main():
     cfg = json.loads(CONFIG_PATH.read_text())
+    os.environ.setdefault("MANUS_AGENT_PROFILE", str(cfg.get("agent_profile", "lite")))
+    os.environ.setdefault("MANUS_MIN_CREDITS", str(cfg.get("min_credits_per_task", 30)))
     if cfg.get("pausado") and not DRY_RUN:
         log('O agente está pausado ("pausado": true no config.json). Nada a fazer.')
         return

@@ -109,10 +109,14 @@ Precisa só de Python 3.9+ e git, sem dependências extras.
 | Variável | Padrão |
 |---|---|
 | `MANUS_BASE_URL` | `https://api.manus.ai` |
-| `MANUS_AUTH_HEADER` | `API_KEY` |
-| `MANUS_AGENT_PROFILE` | `manus-1.6` |
-| `MANUS_TASK_MODE` | `agent` |
+| `MANUS_AUTH_HEADER` | `x-manus-api-key` |
+| `MANUS_AGENT_PROFILE` | `lite` (ou `agent_profile` no `config.json`: `lite`, `standard`, `max`...) |
+| `MANUS_MIN_CREDITS` | `30` (ou `min_credits_per_task` no `config.json`): abaixo desse saldo, passa para a próxima chave |
 | `DRY_RUN` | desligado |
+
+O agente usa a **API v2 da Manus**. Ele cria a tarefa com `task.create`, acompanha o status com `task.detail` e lê a resposta e os arquivos (como o `changes.patch`) com `task.listMessages`. Antes de criar cada tarefa, consulta o saldo com `usage.availableCredits` e pula as chaves sem créditos.
+
+Para pausar o agente sem desligar o workflow, coloque `"pausado": true` no `config.json`. Para investigar a API sem gastar créditos, rode o workflow à mão com a opção **diagnostico** marcada.
 
 O histórico de tarefas fica em `state/history.json`. O agente usa esse histórico para não pedir a mesma melhoria duas vezes.
 
