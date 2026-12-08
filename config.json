@@ -1,5 +1,5 @@
 {
-  "pausado": true,
+  "pausado": false,
   "repos": [
     {
       "repo": "Giblxv/Autorip",
@@ -21,5 +21,7 @@
   "max_failures_in_row": 5,
   "draft_prs": true,
   "credits_reset_hour_utc": 12,
-  "pause_after_failures_minutes": 120
+  "pause_after_failures_minutes": 120,
+  "agent_profile": "lite",
+  "min_credits_per_task": 30
 }
