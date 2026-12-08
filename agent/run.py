@@ -50,7 +50,11 @@ def log(*a):
 
 def sh(cmd, cwd=None, check=True):
     log("$", " ".join(c if "x-access-token" not in c else "<url com token>" for c in cmd))
-    return subprocess.run(cmd, cwd=cwd, check=check, text=True, capture_output=True)
+    try:
+        return subprocess.run(cmd, cwd=cwd, check=check, text=True, capture_output=True)
+    except subprocess.CalledProcessError as e:
+        err = re.sub(r"x-access-token:[^@]+@", "x-access-token:***@", e.stderr or "")
+        raise RuntimeError(f"comando falhou ({cmd[0]} {cmd[1]}): {err[:400]}") from None
 
 
 # ---------------------------------------------------------------- GitHub
@@ -77,6 +81,8 @@ def gh_api(method, path, token, payload=None):
 def clone(repo, token, dest):
     url = f"https://x-access-token:{token}@github.com/{repo}.git"
     sh(["git", "clone", "--depth", "1", url, str(dest)])
+    # Tira o token do .git/config: o código gerado não deve conseguir lê-lo.
+    sh(["git", "remote", "set-url", "origin", f"https://github.com/{repo}.git"], cwd=dest)
     sh(["git", "config", "user.name", "Agent N7 (Manus)"], cwd=dest)
     sh(["git", "config", "user.email", "agent-n7@users.noreply.github.com"], cwd=dest)
 
@@ -253,7 +259,8 @@ def improve(repo_cfg, client, gh_token, cfg, state):
         sh(["git", "add", "-A"], cwd=repo_dir)
         sh(["git", "commit", "-m", f"{title}\n\nGerado pelo Agente N7 com Manus (tarefa {task_id})"],
            cwd=repo_dir)
-        sh(["git", "push", "-u", "origin", branch], cwd=repo_dir)
+        sh(["git", "push", "--quiet", f"https://x-access-token:{gh_token}@github.com/{repo}.git",
+            f"{branch}:{branch}"], cwd=repo_dir)
 
         body = (f"{changes.get('summary', '')}\n\n**Arquivos:**\n" +
                 "\n".join(f"- {a}" for a in applied) + test_note +
@@ -282,8 +289,21 @@ def main():
     repos = [r if isinstance(r, dict) else {"repo": r} for r in cfg["repos"]]
     if not repos:
         sys.exit("Nenhum repositório em config.json")
+    from continuous import run_continuous
     per_key = int(cfg.get("tasks_per_key_per_day", 5))
     state = load_state()
+
+    # Repositórios em modo contínuo: ciclos sem pausa até acabar o crédito.
+    continuous = [r for r in repos if r.get("mode") == "continuous"]
+    repos = [r for r in repos if r.get("mode") != "continuous"]
+    for repo_cfg in continuous:
+        used = run_continuous(repo_cfg, keys or ["dry-run"], gh_token, cfg, state, save_state,
+                              gh_api, ManusClient, DRY_RUN)
+        keys = keys[used:]
+        if not keys and not DRY_RUN:
+            return
+    if not repos:
+        return
 
     # Rodízio: cada dia começa por um repositório diferente.
     offset = dt.date.today().toordinal() % len(repos)

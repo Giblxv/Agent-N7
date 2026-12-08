@@ -57,6 +57,42 @@ Vá em **Actions → Agente N7 (Manus) → Run workflow**.
 
 Depois disso, ele roda sozinho todo dia às 09:20 (horário de Brasília), logo depois que a Manus libera os 300 créditos grátis das 9h. Para mudar o horário, edite o `cron` em `.github/workflows/agent.yml`.
 
+## Modo contínuo (ciclos de 15 passos, um atrás do outro)
+
+Em vez de um PR por dia, o repositório pode ser trabalhado em **ciclos sem pausa**:
+
+```json
+{
+  "repo": "Giblxv/Autorip",
+  "mode": "continuous",
+  "cycles_total": 250,
+  "steps_per_cycle": 15,
+  "work_branch": "manus/evolucao",
+  "focus": "o que priorizar"
+}
+```
+
+Cada ciclo é uma tarefa da Manus:
+1. **Pesquisa:** clona o repositório, estuda o código e pesquisa na internet algo **novo**. Ela recebe a lista do que já foi feito para não repetir.
+2. **Linha de raciocínio:** monta um plano com 15 passos.
+3. **Execução:** executa os 15 passos sozinha, roda os testes e devolve um patch.
+
+O agente aplica o patch no branch `manus/evolucao`, faz commit e push, e o próximo ciclo começa **a partir do resultado do anterior**.
+
+Todos os ciclos se acumulam em **um único Pull Request**. Cada ciclo vira um commit e um comentário no PR com a área trabalhada, o resumo e os 15 passos. Quando você fizer o merge, o agente começa um branch novo a partir da `main`.
+
+Os ciclos rodam um atrás do outro até acontecer uma destas coisas:
+- os créditos de todas as chaves acabarem;
+- os 250 ciclos terminarem;
+- a execução chegar perto do limite de 6 horas do GitHub Actions;
+- 5 ciclos seguidos falharem.
+
+Na execução seguinte, ele continua do ciclo onde parou. O contador fica em `state/history.json`.
+
+**Limite real:** os 300 créditos grátis por dia dão para poucos ciclos por dia, porque cada ciclo é uma tarefa completa da Manus. Então os 250 ciclos vão se espalhar por vários dias ou semanas. Mais chaves ou um plano pago aceleram o processo.
+
+**Testes:** por padrão, os testes são rodados pela própria Manus e pelo CI do repositório no PR. Usar `test_command` no modo contínuo roda o código gerado no runner do GitHub Actions, que também tem as suas chaves. Só ative se confiar no resultado.
+
 ## Rodar no seu computador
 
 ```bash
