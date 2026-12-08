@@ -244,7 +244,7 @@ def improve(repo_cfg, client, gh_token, cfg, state):
         if repo_cfg.get("test_command"):
             # O código veio da Manus: roda os testes SEM as chaves no ambiente.
             safe_env = {k: v for k, v in os.environ.items()
-                        if k not in ("MANUS_API_KEYS", "GH_TOKEN", "GITHUB_TOKEN")}
+                        if not k.startswith("MANUS_API_KEY") and k not in ("GH_TOKEN", "GITHUB_TOKEN")}
             t = subprocess.run(repo_cfg["test_command"], shell=True, cwd=repo_dir,
                                text=True, capture_output=True, env=safe_env, timeout=1800)
             ok = t.returncode == 0
@@ -277,12 +277,26 @@ def improve(repo_cfg, client, gh_token, cfg, state):
 
 # ---------------------------------------------------------------- Main
 
+KEY_VARS = ["MANUS_API_KEYS", "MANUS_API_KEY"] + [f"MANUS_API_KEY_{i}" for i in range(1, 21)]
+
+
+def load_keys():
+    """Junta as chaves de MANUS_API_KEYS (separadas por vírgula, ponto e vírgula,
+    espaço ou linha) e de MANUS_API_KEY, MANUS_API_KEY_1 ... MANUS_API_KEY_20."""
+    keys = []
+    for var in KEY_VARS:
+        for k in re.split(r"[,;\s]+", os.environ.get(var, "")):
+            if k and k not in keys:
+                keys.append(k)
+    return keys
+
 def main():
     cfg = json.loads(CONFIG_PATH.read_text())
-    keys = [k.strip() for k in re.split(r"[,\n]", os.environ.get("MANUS_API_KEYS", "")) if k.strip()]
+    keys = load_keys()
+    log(f"{len(keys)} chave(s) da Manus carregada(s).")
     gh_token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if not keys and not DRY_RUN:
-        sys.exit("Defina MANUS_API_KEYS (uma ou mais chaves separadas por vírgula).")
+        sys.exit("Nenhuma chave da Manus: defina MANUS_API_KEYS ou MANUS_API_KEY_1, MANUS_API_KEY_2, ...")
     if not gh_token:
         sys.exit("Defina GH_TOKEN com um token do GitHub com acesso aos repositórios.")
 
@@ -326,6 +340,8 @@ def main():
                 result = improve(repo_cfg, client, gh_token, cfg, state)
             except CreditsExhausted as e:
                 log(f"Chave #{ki + 1} sem créditos hoje: {e}")
+                if ki + 1 < len(keys):
+                    log(f"Trocando para a chave #{ki + 2}.")
                 qi -= 1  # tenta o mesmo repositório com a próxima chave
                 break
             except Exception as e:  # noqa: BLE001

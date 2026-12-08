@@ -6,7 +6,7 @@ Todo dia o agente roda sozinho no GitHub Actions (de graça) e faz o seguinte:
 2. Clona o código e envia para a Manus como anexo.
 3. Pede melhorias e recebe os arquivos alterados.
 4. Cria um branch `manus/AAAAMMDD-...`, roda seus testes (se você configurar) e abre um **Pull Request em rascunho**.
-5. Quando uma chave da Manus fica sem créditos, passa para a próxima chave.
+5. Quando uma chave da Manus fica sem créditos (ou é recusada), passa para a próxima chave e refaz a mesma tarefa. No dia seguinte, volta a começar pela chave 1, que já tem créditos novos.
 
 Nada vai direto para a `main`. Você revisa cada PR e decide se faz merge.
 
@@ -19,6 +19,7 @@ No GitHub, abra **este repositório → Settings → Secrets and variables → A
 | Nome | Valor |
 |---|---|
 | `MANUS_API_KEYS` | sua chave. Se tiver várias contas, coloque todas separadas por vírgula: `chave1,chave2` |
+| ou `MANUS_API_KEY_1`, `MANUS_API_KEY_2`, ... até `_10` | uma chave em cada segredo, se preferir |
 | `GH_PAT` | um token do GitHub (veja abaixo) |
 
 ### 2. Token do GitHub (`GH_PAT`)

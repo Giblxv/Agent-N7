@@ -112,7 +112,7 @@ def run_tests(cmd, cwd):
     if not cmd:
         return True, "sem comando de teste configurado"
     safe_env = {k: v for k, v in os.environ.items()
-                if k not in ("MANUS_API_KEYS", "GH_TOKEN", "GITHUB_TOKEN")}
+                if not k.startswith("MANUS_API_KEY") and k not in ("GH_TOKEN", "GITHUB_TOKEN")}
     try:
         t = subprocess.run(cmd, shell=True, cwd=cwd, text=True, capture_output=True,
                            env=safe_env, timeout=1800)
@@ -300,11 +300,14 @@ def run_continuous(repo_cfg, keys, token, cfg, state, save_state, gh_api, client
             log("Tempo máximo desta execução atingido. Continua na próxima.")
             break
         cycle = counters.get(repo, 0) + 1
+        log(f"Ciclo {cycle}/{total} usando a chave #{ki + 1} de {len(keys)}")
         try:
             rec = run_cycle(repo_cfg, client_cls(keys[ki]), token, cfg, state, cycle, gh_api, dry_run)
         except CreditsExhausted as e:
             log(f"Chave #{ki + 1} sem créditos: {e}")
             ki += 1
+            if ki < len(keys):
+                log(f"Trocando para a chave #{ki + 1} de {len(keys)} e refazendo o ciclo {cycle}.")
             continue
         except ManusError as e:
             rec = {"repo": repo, "cycle": cycle, "result": f"erro manus: {str(e)[:300]}"}

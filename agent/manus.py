@@ -61,7 +61,13 @@ class ManusClient:
         }
         if attachments:
             payload["attachments"] = attachments
-        res = self._request("POST", "/v1/tasks", payload)
+        try:
+            res = self._request("POST", "/v1/tasks", payload)
+        except CreditsExhausted:
+            raise
+        except ManusError as e:
+            # Chave inválida, bloqueada ou com limite: nada foi gasto, tenta a próxima chave.
+            raise CreditsExhausted(f"chave recusada ao criar tarefa: {e}")
         task_id = res.get("task_id") or res.get("id") or res.get("taskId")
         if not task_id:
             raise ManusError(f"Resposta inesperada ao criar tarefa: {res}")

@@ -37,7 +37,20 @@ jobs:
 
       - name: Rodar agente
         env:
+          # Pode usar um segredo só com todas as chaves separadas por vírgula,
+          # ou um segredo por chave (MANUS_API_KEY_1 ... MANUS_API_KEY_10). Os dois juntos também funcionam.
           MANUS_API_KEYS: ${{ secrets.MANUS_API_KEYS }}
+          MANUS_API_KEY: ${{ secrets.MANUS_API_KEY }}
+          MANUS_API_KEY_1: ${{ secrets.MANUS_API_KEY_1 }}
+          MANUS_API_KEY_2: ${{ secrets.MANUS_API_KEY_2 }}
+          MANUS_API_KEY_3: ${{ secrets.MANUS_API_KEY_3 }}
+          MANUS_API_KEY_4: ${{ secrets.MANUS_API_KEY_4 }}
+          MANUS_API_KEY_5: ${{ secrets.MANUS_API_KEY_5 }}
+          MANUS_API_KEY_6: ${{ secrets.MANUS_API_KEY_6 }}
+          MANUS_API_KEY_7: ${{ secrets.MANUS_API_KEY_7 }}
+          MANUS_API_KEY_8: ${{ secrets.MANUS_API_KEY_8 }}
+          MANUS_API_KEY_9: ${{ secrets.MANUS_API_KEY_9 }}
+          MANUS_API_KEY_10: ${{ secrets.MANUS_API_KEY_10 }}
           GH_TOKEN: ${{ secrets.GH_PAT }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: python agent/run.py
