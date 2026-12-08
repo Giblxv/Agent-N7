@@ -2,11 +2,10 @@ name: Agente N7 (Manus)
 
 on:
   schedule:
-    # Todo dia às 12:20 UTC = 09:20 em Brasília, logo depois que a Manus
-    # libera os 300 créditos grátis (9h). Ajuste se o seu fuso for outro.
-    - cron: "20 12 * * *"
-    # Segunda passada às 15:20 (Brasília): continua se a primeira bateu no limite de tempo.
-    - cron: "20 18 * * *"
+    # A cada 15 minutos, sem data para parar. Cada execução trabalha até os créditos
+    # acabarem; enquanto não houver créditos, as execuções terminam na hora.
+    # (O GitHub pode atrasar execuções agendadas em alguns minutos.)
+    - cron: "*/15 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -28,6 +27,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # Sempre a versão mais nova da main (com o histórico gravado pela execução anterior).
+          ref: main
           # Não deixa o token salvo na pasta (o código gerado não deve conseguir lê-lo).
           persist-credentials: false
 

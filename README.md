@@ -56,7 +56,7 @@ Vá em **Actions → Agente N7 (Manus) → Run workflow**.
 - Com **dry_run** marcado, ele só mostra o prompt e não gasta créditos.
 - Sem dry_run, faz o trabalho de verdade.
 
-Depois disso, ele roda sozinho todo dia às 09:20 (horário de Brasília), logo depois que a Manus libera os 300 créditos grátis das 9h. Para mudar o horário, edite o `cron` em `.github/workflows/agent.yml`.
+Depois disso, ele roda sozinho **a cada 15 minutos, sem data para parar**. Cada execução trabalha até os créditos acabarem. Quando todas as chaves ficam sem créditos, as execuções seguintes terminam na hora até a Manus renovar os créditos às 9h de Brasília (`credits_reset_hour_utc`: 12). Depois de 5 falhas seguidas, ele pausa por 2 horas (`pause_after_failures_minutes`) para não desperdiçar créditos. Para mudar o horário, edite o `cron` em `.github/workflows/agent.yml`.
 
 ## Modo contínuo (ciclos de 15 passos, um atrás do outro)
 
@@ -66,7 +66,7 @@ Em vez de um PR por dia, o repositório pode ser trabalhado em **ciclos sem paus
 {
   "repo": "Giblxv/Autorip",
   "mode": "continuous",
-  "cycles_total": 250,
+  "cycles_total": 0,
   "steps_per_cycle": 15,
   "work_branch": "manus/evolucao",
   "focus": "o que priorizar"
@@ -84,13 +84,13 @@ Todos os ciclos se acumulam em **um único Pull Request**. Cada ciclo vira um co
 
 Os ciclos rodam um atrás do outro até acontecer uma destas coisas:
 - os créditos de todas as chaves acabarem;
-- os 250 ciclos terminarem;
+- o número de `cycles_total` for atingido (se não for 0);
 - a execução chegar perto do limite de 6 horas do GitHub Actions;
 - 5 ciclos seguidos falharem.
 
-Na execução seguinte, ele continua do ciclo onde parou. O contador fica em `state/history.json`.
+Com `cycles_total` em 0, os ciclos não têm fim. Para parar depois de um número de ciclos, coloque esse número (ex.: 250). Na execução seguinte, ele continua do ciclo onde parou. O contador fica em `state/history.json`.
 
-**Limite real:** os 300 créditos grátis por dia dão para poucos ciclos por dia, porque cada ciclo é uma tarefa completa da Manus. Então os 250 ciclos vão se espalhar por vários dias ou semanas. Mais chaves ou um plano pago aceleram o processo.
+**Limite real:** os 300 créditos grátis por dia dão para poucos ciclos por dia, porque cada ciclo é uma tarefa completa da Manus. Então os ciclos se espalham ao longo dos dias, conforme os créditos renovam. Mais chaves ou um plano pago aceleram o processo.
 
 **Testes:** por padrão, os testes são rodados pela própria Manus e pelo CI do repositório no PR. Usar `test_command` no modo contínuo roda o código gerado no runner do GitHub Actions, que também tem as suas chaves. Só ative se confiar no resultado.
 
@@ -117,6 +117,6 @@ Precisa só de Python 3.9+ e git, sem dependências extras.
 O histórico de tarefas fica em `state/history.json`. O agente usa esse histórico para não pedir a mesma melhoria duas vezes.
 
 ## Observações
-- **Créditos:** a Manus libera 300 créditos grátis todo dia às 9h. O agente roda às 9h20 e vai fazendo tarefas até os créditos acabarem. Uma tarefa costuma gastar algumas dezenas de créditos, mais em repositórios grandes. Para gastar menos por tarefa, diminua `max_context_bytes`. Confira no painel da Manus se as chamadas pela API usam esses créditos diários.
+- **Créditos:** a Manus libera 300 créditos grátis todo dia às 9h. O agente roda a cada 15 minutos e vai fazendo tarefas até os créditos acabarem. Uma tarefa costuma gastar algumas dezenas de créditos, mais em repositórios grandes. Para gastar menos por tarefa, diminua `max_context_bytes`. Confira no painel da Manus se as chamadas pela API usam esses créditos diários.
 - **Segurança:** os testes rodam o código gerado sem as chaves no ambiente, e caminhos fora do repositório são ignorados. Mesmo assim, revise todo PR antes do merge.
 - **Várias contas:** use mais de uma conta só se os termos de uso da Manus permitirem.

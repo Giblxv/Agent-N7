@@ -11,7 +11,7 @@ de novo aqui, faz commit e push. Todos os ciclos se acumulam num único Pull Req
 O próximo ciclo começa a partir do resultado do anterior e recebe a lista do que
 já foi feito, para sempre procurar coisas novas.
 
-Os ciclos rodam sem pausa até: os créditos de todas as chaves acabarem, o total de
+Os ciclos rodam sem pausa (cycles_total = 0 significa sem limite) até: os créditos de todas as chaves acabarem, o total de
 ciclos (ex.: 250) ser atingido, ou o tempo máximo da execução acabar. Na execução
 seguinte (no dia seguinte, com créditos novos) ele continua de onde parou.
 """
@@ -65,6 +65,20 @@ ENTREGA (obrigatório)
 }}
 Se não conseguir anexar arquivos, coloque o patch inteiro num bloco ```diff na resposta.
 """
+
+
+def total_label(total):
+    return "∞" if not total else str(total)
+
+
+def next_reset(cfg):
+    """Próximo horário em que a Manus renova os créditos (padrão 12:00 UTC = 9h em Brasília)."""
+    hour = int(cfg.get("credits_reset_hour_utc", 12))
+    now = dt.datetime.now(dt.timezone.utc)
+    reset = now.replace(hour=hour, minute=0, second=0, microsecond=0)
+    if reset <= now:
+        reset += dt.timedelta(days=1)
+    return reset
 
 
 def log(*a):
@@ -157,7 +171,7 @@ def ensure_pr(repo, token, branch, base, pr, cfg, total, gh_api):
     body = ("Melhorias contínuas feitas pela Manus, um ciclo por commit.\n\n"
             "Cada ciclo: pesquisa → linha de raciocínio com "
             f"{cfg.get('steps_per_cycle', 15)} passos → execução → testes.\n"
-            f"Meta: {total} ciclos. Cada ciclo novo é registrado nos comentários.\n\n"
+            f"Meta: {total or 'sem limite de'} ciclos. Cada ciclo novo é registrado nos comentários.\n\n"
             "Faça o merge quando quiser: o agente recomeça um branch novo a partir da main.\n\n"
             "---\n_Gerado automaticamente pelo Agente N7 usando créditos da Manus._")
     pr = gh_api("POST", f"/repos/{repo}/pulls", token, {
@@ -188,7 +202,7 @@ def history_text(state, repo, limit=40):
 
 def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False):
     repo = repo_cfg["repo"]
-    total = int(repo_cfg.get("cycles_total", 250))
+    total = int(repo_cfg.get("cycles_total", 0))  # 0 = sem limite
     steps = int(repo_cfg.get("steps_per_cycle", cfg.get("steps_per_cycle", 15)))
     branch = repo_cfg.get("work_branch", "manus/evolucao")
     test_cmd = repo_cfg.get("test_command", "")
@@ -214,7 +228,7 @@ def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False)
             clone_note = ("- O repositório é PRIVADO: se o clone falhar, use o anexo repo_context.txt, "
                           "recrie os arquivos necessários e gere o patch em relação a ele.")
         prompt = CYCLE_PROMPT.format(
-            repo=repo, cycle=cycle, total=total, steps=steps, branch=branch,
+            repo=repo, cycle=cycle, total=total_label(total), steps=steps, branch=branch,
             clone_url=f"https://github.com/{repo}.git", clone_note=clone_note,
             test_hint=test_cmd or "descubra pelo README/CI",
             focus_line=f"- Prioridades do dono do projeto: {repo_cfg['focus']}" if repo_cfg.get("focus") else "",
@@ -225,7 +239,7 @@ def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False)
             return None
 
         task_id, _ = client.create_task(prompt, attachments)
-        log(f"Ciclo {cycle}/{total}: tarefa Manus {task_id}")
+        log(f"Ciclo {cycle}/{total_label(total)}: tarefa Manus {task_id}")
         task = client.wait(task_id, timeout_s=int(cfg.get("task_timeout_minutes", 90)) * 60)
         meta, patch = parse_cycle(task)
         rec = {"repo": repo, "cycle": cycle, "task": task_id,
@@ -268,7 +282,7 @@ def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False)
         push(repo, token, branch, work)
 
         pr = ensure_pr(repo, token, branch, base, pr, repo_cfg, total, gh_api)
-        comment = (f"### Ciclo {cycle}/{total}: {rec['title']}\n**Área:** {rec['area']}\n\n"
+        comment = (f"### Ciclo {cycle}/{total_label(total)}: {rec['title']}\n**Área:** {rec['area']}\n\n"
                    f"{meta.get('summary', '')}\n\n<details><summary>Linha de raciocínio ({len(plan)} passos)"
                    "</summary>\n\n" + "\n".join(f"{i + 1}. {s}" for i, s in enumerate(plan)) +
                    f"\n</details>\n\n**Testes:** {meta.get('tests', '')}\n\n"
@@ -287,20 +301,23 @@ def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False)
 def run_continuous(repo_cfg, keys, token, cfg, state, save_state, gh_api, client_cls, dry_run=False):
     """Roda ciclos um atrás do outro. Retorna o índice da próxima chave com créditos."""
     repo = repo_cfg["repo"]
-    total = int(repo_cfg.get("cycles_total", 250))
+    total = int(repo_cfg.get("cycles_total", 0))  # 0 = sem limite
     deadline = time.time() + float(cfg.get("max_run_minutes", 330)) * 60
     counters = state.setdefault("cycles", {})
     ki = 0
     fails_in_row = 0
-    while counters.get(repo, 0) < total:
+    while not total or counters.get(repo, 0) < total:
         if ki >= len(keys):
-            log("Todas as chaves estão sem créditos. Continua na próxima execução.")
+            until = next_reset(cfg)
+            state["sem_creditos_ate"] = until.isoformat(timespec="minutes")
+            save_state(state)
+            log(f"Todas as chaves estão sem créditos. Próximas execuções esperam até {until:%d/%m %H:%M} UTC.")
             break
         if time.time() > deadline:
             log("Tempo máximo desta execução atingido. Continua na próxima.")
             break
         cycle = counters.get(repo, 0) + 1
-        log(f"Ciclo {cycle}/{total} usando a chave #{ki + 1} de {len(keys)}")
+        log(f"Ciclo {cycle}/{total_label(total)} usando a chave #{ki + 1} de {len(keys)}")
         try:
             rec = run_cycle(repo_cfg, client_cls(keys[ki]), token, cfg, state, cycle, gh_api, dry_run)
         except CreditsExhausted as e:
@@ -319,11 +336,15 @@ def run_continuous(repo_cfg, keys, token, cfg, state, save_state, gh_api, client
         state["runs"].append(rec)
         counters[repo] = cycle
         save_state(state)
-        log(f"Ciclo {cycle}/{total} terminou: {rec['result']}")
+        log(f"Ciclo {cycle}/{total_label(total)} terminou: {rec['result']}")
         fails_in_row = 0 if rec["result"] == "commit" else fails_in_row + 1
         if fails_in_row >= int(cfg.get("max_failures_in_row", 5)):
-            log("Muitas falhas seguidas; parando esta execução para não desperdiçar créditos.")
+            minutes = int(cfg.get("pause_after_failures_minutes", 120))
+            until = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=minutes)
+            state["sem_creditos_ate"] = until.isoformat(timespec="minutes")
+            save_state(state)
+            log(f"Muitas falhas seguidas; pausando por {minutes} min para não desperdiçar créditos.")
             break
-    if counters.get(repo, 0) >= total:
+    if total and counters.get(repo, 0) >= total:
         log(f"{repo}: meta de {total} ciclos concluída!")
     return ki

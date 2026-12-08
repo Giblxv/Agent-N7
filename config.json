@@ -3,7 +3,7 @@
     {
       "repo": "Giblxv/Autorip",
       "mode": "continuous",
-      "cycles_total": 250,
+      "cycles_total": 0,
       "steps_per_cycle": 15,
       "work_branch": "manus/evolucao",
       "focus": "robustez do RIP e da geração de PRT, desempenho do motor de imagem, confiabilidade da hot-folder e do servidor, experiência do painel, cobertura de testes e documentação",
@@ -18,5 +18,7 @@
   "task_timeout_minutes": 90,
   "max_run_minutes": 320,
   "max_failures_in_row": 5,
-  "draft_prs": true
+  "draft_prs": true,
+  "credits_reset_hour_utc": 12,
+  "pause_after_failures_minutes": 120
 }
