@@ -14,8 +14,8 @@ from manus import AUTH_HEADER, BASE_URL, describe, extract_outputs  # noqa: E402
 from run import STATE_PATH, load_keys  # noqa: E402
 
 
-def raw_get(key, path):
-    req = urllib.request.Request(BASE_URL + path, headers={AUTH_HEADER: key, "Accept": "application/json"})
+def raw_get(key, path, header=AUTH_HEADER, base=BASE_URL):
+    req = urllib.request.Request(base + path, headers={header: key, "Accept": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             return r.status, r.read().decode(errors="replace")
@@ -23,6 +23,55 @@ def raw_get(key, path):
         return e.code, e.read().decode(errors="replace")
     except Exception as e:  # noqa: BLE001
         return 0, str(e)
+
+
+def shorten(x, n=400):
+    """Mostra a estrutura inteira, cortando só textos longos."""
+    if isinstance(x, dict):
+        return {k: shorten(v, n) for k, v in x.items()}
+    if isinstance(x, list):
+        return [shorten(v, n) for v in x[:40]] + ([f"... +{len(x) - 40}"] if len(x) > 40 else [])
+    if isinstance(x, str) and len(x) > n:
+        return x[:n] + f"... [{len(x)} chars]"
+    return x
+
+
+def docs_v2():
+    """Baixa a especificação OpenAPI v2 da Manus (o runner do GitHub alcança o site de docs)."""
+    for url in ["https://open.manus.ai/docs/v2/openapi_v2.json", "https://open.manus.im/docs/v2/openapi_v2.json"]:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "agent-n7"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                body = r.read().decode(errors="replace")
+            print(f"=== OPENAPI V2 ({url}, {len(body)} bytes) ===")
+            print("<<<OPENAPI_BEGIN")
+            print(body)
+            print("OPENAPI_END>>>\n")
+            return
+        except Exception as e:  # noqa: BLE001
+            print(f"Não consegui baixar {url}: {e}")
+
+
+def probe_v2(keys, tasks):
+    """API v2: task.detail e task.listMessages (só leitura)."""
+    for tid in tasks:
+        for path in [f"/v2/task.detail?task_id={tid}",
+                     f"/v2/task.listMessages?task_id={tid}&order=asc&limit=100"]:
+            for header in ["x-manus-api-key", AUTH_HEADER]:
+                code, body = 0, ""
+                for i, key in enumerate(keys, 1):
+                    code, body = raw_get(key, path, header=header)
+                    if code in (401, 403, 404) and i < len(keys):
+                        continue
+                    break
+                print(f"=== GET {path}  (header {header}, chave #{i}) -> HTTP {code}")
+                try:
+                    print(json.dumps(shorten(json.loads(body)), ensure_ascii=False, indent=1)[:20000])
+                except json.JSONDecodeError:
+                    print(body[:500])
+                print()
+                if code == 200:
+                    break
 
 
 def preview(body):
@@ -47,6 +96,10 @@ def main():
     if not keys or not tasks:
         sys.exit("Faltam chaves da Manus ou tarefas no histórico para diagnosticar.")
     print(f"Diagnosticando as tarefas {tasks} (nenhuma tarefa nova será criada)\n")
+    probe_v2(keys, tasks)
+    docs_v2()
+    if "--v1" not in sys.argv:
+        return
     for tid in tasks:
         paths = [
             f"/v1/tasks/{tid}",
