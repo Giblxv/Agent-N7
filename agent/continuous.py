@@ -41,6 +41,7 @@ ETAPA 1 — PESQUISA (sempre procurando coisas NOVAS)
 - Escolha UMA área de melhoria que ainda NÃO foi trabalhada nos ciclos anteriores.
 {focus_line}
 {history}
+{recent}
 ETAPA 2 — LINHA DE RACIOCÍNIO COM {steps} PASSOS
 - Monte um plano com exatamente {steps} passos concretos, em ordem, para essa melhoria
   (entender → localizar → projetar → implementar → testar → documentar).
@@ -199,12 +200,59 @@ def prepare_branch(repo, token, workdir, base, branch, gh_api):
     remote_has = git(["rev-parse", "--verify", f"origin/{branch}"], cwd=workdir, check=False).returncode == 0
     if remote_has and prs:
         git(["checkout", "-B", branch, f"origin/{branch}"], cwd=workdir)
+        sync_with_base(workdir, base, branch)
         return prs[0]
     # Sem PR aberto: o anterior foi aceito (merge) ou recusado. Recomeça a partir da base.
     git(["checkout", "-B", branch, f"origin/{base}"], cwd=workdir)
     if remote_has:
         push(repo, token, branch, workdir, force=True)
     return None
+
+
+def sync_with_base(workdir, base, branch):
+    """Traz a main mais nova para o branch de trabalho, para a IA partir do código atual
+    (outras IAs e pessoas também mexem no repositório)."""
+    git(["fetch", "--quiet", "--depth", "500", "origin", base, branch], cwd=workdir, check=False)
+    r = git(["merge", "--no-edit", "-m", f"Atualiza com a {base} mais recente", f"origin/{base}"],
+            cwd=workdir, check=False)
+    if r.returncode != 0:
+        git(["merge", "--abort"], cwd=workdir, check=False)
+        log(f"Aviso: conflito ao trazer a {base} para {branch}; este ciclo segue sobre o branch atual.")
+        return False
+    return True
+
+
+def recent_activity(repo, token, workdir, base, branch, gh_api):
+    """Resumo do que foi feito recentemente no repositório por qualquer pessoa ou IA."""
+    lines = []
+    log_out = git(["log", f"origin/{base}", "-25", "--date=short", "--format=  * %ad %s"],
+                  cwd=workdir, check=False).stdout.rstrip()
+    if log_out:
+        lines.append(f"- Últimos commits na {base}:\n{log_out}")
+    try:
+        prs = gh_api("GET", f"/repos/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=30", token)
+    except Exception:  # noqa: BLE001
+        prs = []
+    open_prs, done_prs = [], []
+    for pr in prs or []:
+        if (pr.get("head") or {}).get("ref") == branch:
+            continue
+        item = f"  * #{pr.get('number')} {pr.get('title', '')}"
+        if pr.get("state") == "open":
+            open_prs.append(item + " (em andamento)")
+        elif pr.get("merged_at"):
+            done_prs.append(item + f" (entrou em {pr['merged_at'][:10]})")
+    if open_prs:
+        lines.append("- Pull requests ABERTOS agora (trabalho em andamento de outras IAs/pessoas — NÃO mexa "
+                     "nessas mesmas coisas):\n" + "\n".join(open_prs[:15]))
+    if done_prs:
+        lines.append("- Pull requests que entraram recentemente (já feito — não repita):\n" +
+                     "\n".join(done_prs[:15]))
+    if not lines:
+        return ""
+    return ("- OUTRAS IAs E PESSOAS TAMBÉM TRABALHAM NESTE REPOSITÓRIO. Antes de escolher a melhoria,\n"
+            "  confira o que já foi feito ou está em andamento e escolha algo DIFERENTE:\n" +
+            "\n".join(lines) + "\n")
 
 
 def push(repo, token, branch, workdir, force=False):
@@ -283,6 +331,7 @@ def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False)
             test_hint=test_cmd or "descubra pelo README/CI",
             focus_line=f"- Prioridades do dono do projeto: {repo_cfg['focus']}" if repo_cfg.get("focus") else "",
             history=history_text(state, repo),
+            recent=recent_activity(repo, token, work, base, branch, gh_api),
         )
         if dry_run:
             log(f"[DRY_RUN] Ciclo {cycle} — prompt:\n{prompt}")

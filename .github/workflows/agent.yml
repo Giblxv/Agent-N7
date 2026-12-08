@@ -12,6 +12,10 @@ on:
         description: "Só mostrar o que faria, sem gastar créditos"
         type: boolean
         default: false
+      diagnostico:
+        description: "Diagnóstico da API da Manus (não cria tarefas, não gasta créditos)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -54,7 +58,13 @@ jobs:
           MANUS_API_KEY_10: ${{ secrets.MANUS_API_KEY_10 }}
           GH_TOKEN: ${{ secrets.GH_PAT }}
           DRY_RUN: ${{ inputs.dry_run }}
-        run: python agent/run.py
+          DIAGNOSTICO: ${{ inputs.diagnostico }}
+        run: |
+          if [ "$DIAGNOSTICO" = "true" ]; then
+            python agent/diagnose.py
+          else
+            python agent/run.py
+          fi
 
       - name: Salvar histórico
         if: always()
