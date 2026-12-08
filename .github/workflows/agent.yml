@@ -2,9 +2,10 @@ name: Agente N7 (Manus)
 
 on:
   schedule:
-    # Todo dia às 12:20 UTC = 09:20 em Brasília, logo depois que a Manus
-    # libera os 300 créditos grátis (9h). Ajuste se o seu fuso for outro.
-    - cron: "20 12 * * *"
+    # A cada 15 minutos, sem data para parar. Cada execução trabalha até os créditos
+    # acabarem; enquanto não houver créditos, as execuções terminam na hora.
+    # (O GitHub pode atrasar execuções agendadas em alguns minutos.)
+    - cron: "*/15 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -22,9 +23,14 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Sempre a versão mais nova da main (com o histórico gravado pela execução anterior).
+          ref: main
+          # Não deixa o token salvo na pasta (o código gerado não deve conseguir lê-lo).
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
@@ -32,18 +38,35 @@ jobs:
 
       - name: Rodar agente
         env:
+          # Pode usar um segredo só com todas as chaves separadas por vírgula,
+          # ou um segredo por chave (MANUS_API_KEY_1 ... MANUS_API_KEY_10). Os dois juntos também funcionam.
           MANUS_API_KEYS: ${{ secrets.MANUS_API_KEYS }}
+          MANUS_API_KEY: ${{ secrets.MANUS_API_KEY }}
+          MANUS_API_KEY_1: ${{ secrets.MANUS_API_KEY_1 }}
+          MANUS_API_KEY_2: ${{ secrets.MANUS_API_KEY_2 }}
+          MANUS_API_KEY_3: ${{ secrets.MANUS_API_KEY_3 }}
+          MANUS_API_KEY_4: ${{ secrets.MANUS_API_KEY_4 }}
+          MANUS_API_KEY_5: ${{ secrets.MANUS_API_KEY_5 }}
+          MANUS_API_KEY_6: ${{ secrets.MANUS_API_KEY_6 }}
+          MANUS_API_KEY_7: ${{ secrets.MANUS_API_KEY_7 }}
+          MANUS_API_KEY_8: ${{ secrets.MANUS_API_KEY_8 }}
+          MANUS_API_KEY_9: ${{ secrets.MANUS_API_KEY_9 }}
+          MANUS_API_KEY_10: ${{ secrets.MANUS_API_KEY_10 }}
           GH_TOKEN: ${{ secrets.GH_PAT }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: python agent/run.py
 
       - name: Salvar histórico
         if: always()
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           if [ -n "$(git status --porcelain state)" ]; then
             git config user.name "agent-n7"
             git config user.email "agent-n7@users.noreply.github.com"
             git add state
             git commit -m "Atualiza histórico do agente"
-            git push
+            git pull --rebase --quiet "https://x-access-token:${TOKEN}@github.com/${REPO}.git" main || true
+            git push "https://x-access-token:${TOKEN}@github.com/${REPO}.git" HEAD:main
           fi

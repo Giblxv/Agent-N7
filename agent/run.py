@@ -50,7 +50,11 @@ def log(*a):
 
 def sh(cmd, cwd=None, check=True):
     log("$", " ".join(c if "x-access-token" not in c else "<url com token>" for c in cmd))
-    return subprocess.run(cmd, cwd=cwd, check=check, text=True, capture_output=True)
+    try:
+        return subprocess.run(cmd, cwd=cwd, check=check, text=True, capture_output=True)
+    except subprocess.CalledProcessError as e:
+        err = re.sub(r"x-access-token:[^@]+@", "x-access-token:***@", e.stderr or "")
+        raise RuntimeError(f"comando falhou ({cmd[0]} {cmd[1]}): {err[:400]}") from None
 
 
 # ---------------------------------------------------------------- GitHub
@@ -77,6 +81,8 @@ def gh_api(method, path, token, payload=None):
 def clone(repo, token, dest):
     url = f"https://x-access-token:{token}@github.com/{repo}.git"
     sh(["git", "clone", "--depth", "1", url, str(dest)])
+    # Tira o token do .git/config: o código gerado não deve conseguir lê-lo.
+    sh(["git", "remote", "set-url", "origin", f"https://github.com/{repo}.git"], cwd=dest)
     sh(["git", "config", "user.name", "Agent N7 (Manus)"], cwd=dest)
     sh(["git", "config", "user.email", "agent-n7@users.noreply.github.com"], cwd=dest)
 
@@ -238,7 +244,7 @@ def improve(repo_cfg, client, gh_token, cfg, state):
         if repo_cfg.get("test_command"):
             # O código veio da Manus: roda os testes SEM as chaves no ambiente.
             safe_env = {k: v for k, v in os.environ.items()
-                        if k not in ("MANUS_API_KEYS", "GH_TOKEN", "GITHUB_TOKEN")}
+                        if not k.startswith("MANUS_API_KEY") and k not in ("GH_TOKEN", "GITHUB_TOKEN")}
             t = subprocess.run(repo_cfg["test_command"], shell=True, cwd=repo_dir,
                                text=True, capture_output=True, env=safe_env, timeout=1800)
             ok = t.returncode == 0
@@ -253,7 +259,8 @@ def improve(repo_cfg, client, gh_token, cfg, state):
         sh(["git", "add", "-A"], cwd=repo_dir)
         sh(["git", "commit", "-m", f"{title}\n\nGerado pelo Agente N7 com Manus (tarefa {task_id})"],
            cwd=repo_dir)
-        sh(["git", "push", "-u", "origin", branch], cwd=repo_dir)
+        sh(["git", "push", "--quiet", f"https://x-access-token:{gh_token}@github.com/{repo}.git",
+            f"{branch}:{branch}"], cwd=repo_dir)
 
         body = (f"{changes.get('summary', '')}\n\n**Arquivos:**\n" +
                 "\n".join(f"- {a}" for a in applied) + test_note +
@@ -270,20 +277,56 @@ def improve(repo_cfg, client, gh_token, cfg, state):
 
 # ---------------------------------------------------------------- Main
 
+KEY_VARS = ["MANUS_API_KEYS", "MANUS_API_KEY"] + [f"MANUS_API_KEY_{i}" for i in range(1, 21)]
+
+
+def load_keys():
+    """Junta as chaves de MANUS_API_KEYS (separadas por vírgula, ponto e vírgula,
+    espaço ou linha) e de MANUS_API_KEY, MANUS_API_KEY_1 ... MANUS_API_KEY_20."""
+    keys = []
+    for var in KEY_VARS:
+        for k in re.split(r"[,;\s]+", os.environ.get(var, "")):
+            if k and k not in keys:
+                keys.append(k)
+    return keys
+
 def main():
     cfg = json.loads(CONFIG_PATH.read_text())
-    keys = [k.strip() for k in re.split(r"[,\n]", os.environ.get("MANUS_API_KEYS", "")) if k.strip()]
+    keys = load_keys()
+    log(f"{len(keys)} chave(s) da Manus carregada(s).")
     gh_token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if not keys and not DRY_RUN:
-        sys.exit("Defina MANUS_API_KEYS (uma ou mais chaves separadas por vírgula).")
+        sys.exit("Nenhuma chave da Manus: defina MANUS_API_KEYS ou MANUS_API_KEY_1, MANUS_API_KEY_2, ...")
     if not gh_token:
         sys.exit("Defina GH_TOKEN com um token do GitHub com acesso aos repositórios.")
 
     repos = [r if isinstance(r, dict) else {"repo": r} for r in cfg["repos"]]
     if not repos:
         sys.exit("Nenhum repositório em config.json")
+    from continuous import run_continuous
     per_key = int(cfg.get("tasks_per_key_per_day", 5))
     state = load_state()
+
+    # Pausa: todas as chaves sem créditos (espera a renovação) ou muitas falhas seguidas.
+    pause = state.get("sem_creditos_ate")
+    if pause and not DRY_RUN:
+        until = dt.datetime.fromisoformat(pause)
+        if dt.datetime.now(dt.timezone.utc) < until:
+            log(f"Pausado até {until:%d/%m %H:%M} UTC (sem créditos ou falhas seguidas). Nada a fazer agora.")
+            return
+        state.pop("sem_creditos_ate", None)
+
+    # Repositórios em modo contínuo: ciclos sem pausa até acabar o crédito.
+    continuous = [r for r in repos if r.get("mode") == "continuous"]
+    repos = [r for r in repos if r.get("mode") != "continuous"]
+    for repo_cfg in continuous:
+        used = run_continuous(repo_cfg, keys or ["dry-run"], gh_token, cfg, state, save_state,
+                              gh_api, ManusClient, DRY_RUN)
+        keys = keys[used:]
+        if not keys and not DRY_RUN:
+            return
+    if not repos:
+        return
 
     # Rodízio: cada dia começa por um repositório diferente.
     offset = dt.date.today().toordinal() % len(repos)
@@ -306,6 +349,8 @@ def main():
                 result = improve(repo_cfg, client, gh_token, cfg, state)
             except CreditsExhausted as e:
                 log(f"Chave #{ki + 1} sem créditos hoje: {e}")
+                if ki + 1 < len(keys):
+                    log(f"Trocando para a chave #{ki + 2}.")
                 qi -= 1  # tenta o mesmo repositório com a próxima chave
                 break
             except Exception as e:  # noqa: BLE001

@@ -1,19 +1,24 @@
 {
   "repos": [
     {
-      "repo": "seu-usuario/seu-repositorio",
-      "focus": "corrigir bugs e melhorar a robustez do código",
-      "base_branch": "",
-      "test_command": "",
-      "skip_pr_if_tests_fail": true
-    },
-    "seu-usuario/outro-repositorio"
+      "repo": "Giblxv/Autorip",
+      "mode": "continuous",
+      "cycles_total": 0,
+      "steps_per_cycle": 15,
+      "work_branch": "manus/evolucao",
+      "focus": "robustez do RIP e da geração de PRT, desempenho do motor de imagem, confiabilidade da hot-folder e do servidor, experiência do painel, cobertura de testes e documentação",
+      "test_command": ""
+    }
   ],
   "default_focus": "encontrar e corrigir bugs, melhorar tratamento de erros, legibilidade e adicionar testes onde faltar",
   "tasks_per_key_per_day": 5,
   "max_files_per_task": 8,
   "max_context_bytes": 400000,
-  "max_file_bytes": 60000,
-  "task_timeout_minutes": 60,
-  "draft_prs": true
+  "max_file_bytes": 120000,
+  "task_timeout_minutes": 90,
+  "max_run_minutes": 320,
+  "max_failures_in_row": 5,
+  "draft_prs": true,
+  "credits_reset_hour_utc": 12,
+  "pause_after_failures_minutes": 120
 }
