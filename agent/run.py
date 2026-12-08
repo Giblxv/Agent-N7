@@ -243,8 +243,8 @@ def improve(repo_cfg, client, gh_token, cfg, state):
         test_note = ""
         if repo_cfg.get("test_command"):
             # O código veio da Manus: roda os testes SEM as chaves no ambiente.
-            safe_env = {k: v for k, v in os.environ.items()
-                        if not k.startswith("MANUS_API_KEY") and k not in ("GH_TOKEN", "GITHUB_TOKEN")}
+            from providers import clean_env
+            safe_env = clean_env()
             t = subprocess.run(repo_cfg["test_command"], shell=True, cwd=repo_dir,
                                text=True, capture_output=True, env=safe_env, timeout=1800)
             ok = t.returncode == 0
@@ -277,47 +277,50 @@ def improve(repo_cfg, client, gh_token, cfg, state):
 
 # ---------------------------------------------------------------- Main
 
-KEY_VARS = ["MANUS_API_KEYS", "MANUS_API_KEY"] + [f"MANUS_API_KEY_{i}" for i in range(1, 21)]
-
-
 def load_keys():
-    """Junta as chaves de MANUS_API_KEYS (separadas por vírgula, ponto e vírgula,
-    espaço ou linha) e de MANUS_API_KEY, MANUS_API_KEY_1 ... MANUS_API_KEY_20."""
-    keys = []
-    for var in KEY_VARS:
-        for k in re.split(r"[,;\s]+", os.environ.get(var, "")):
-            if k and k not in keys:
-                keys.append(k)
-    return keys
+    """Chaves da Manus (usadas no modo normal, um PR por dia)."""
+    from providers import _collect
+    return _collect("MANUS_API_KEY")
+
 
 def main():
+    from continuous import run_continuous
+    from providers import load_providers
+
     cfg = json.loads(CONFIG_PATH.read_text())
+    providers = load_providers(cfg.get("providers"), cfg.get("models"))
     keys = load_keys()
-    log(f"{len(keys)} chave(s) da Manus carregada(s).")
+    log(f"{len(providers)} chave(s) de IA carregada(s): " +
+        (", ".join(p.label for p in providers) or "nenhuma"))
     gh_token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
-    if not keys and not DRY_RUN:
-        sys.exit("Nenhuma chave da Manus: defina MANUS_API_KEYS ou MANUS_API_KEY_1, MANUS_API_KEY_2, ...")
+    if not providers and not DRY_RUN:
+        sys.exit("Nenhuma chave de IA encontrada. Veja os nomes aceitos no README.")
     if not gh_token:
         sys.exit("Defina GH_TOKEN com um token do GitHub com acesso aos repositórios.")
 
     repos = [r if isinstance(r, dict) else {"repo": r} for r in cfg["repos"]]
     if not repos:
         sys.exit("Nenhum repositório em config.json")
-    from continuous import run_continuous
     per_key = int(cfg.get("tasks_per_key_per_day", 5))
     state = load_state()
 
-    # Repositórios em modo contínuo: ciclos sem pausa até acabar o crédito.
+    # Repositórios em modo contínuo: ciclos sem pausa, trocando de chave quando acaba o limite.
     continuous = [r for r in repos if r.get("mode") == "continuous"]
     repos = [r for r in repos if r.get("mode") != "continuous"]
+    if DRY_RUN and not providers:
+        from providers import ManusProvider
+        providers = [ManusProvider("dry-run", 1)]
     for repo_cfg in continuous:
-        used = run_continuous(repo_cfg, keys or ["dry-run"], gh_token, cfg, state, save_state,
-                              gh_api, ManusClient, DRY_RUN)
-        keys = keys[used:]
-        if not keys and not DRY_RUN:
+        used = run_continuous(repo_cfg, providers, gh_token, cfg, state, save_state, gh_api, DRY_RUN)
+        providers = providers[used:]
+        if not providers:
             return
     if not repos:
         return
+    # O modo normal (um PR por dia) usa só as chaves da Manus.
+    exhausted = {p.client.api_key for p in load_providers(["manus"])} - \
+                {p.client.api_key for p in providers if p.kind == "manus"}
+    keys = [k for k in keys if k not in exhausted]
 
     # Rodízio: cada dia começa por um repositório diferente.
     offset = dt.date.today().toordinal() % len(repos)

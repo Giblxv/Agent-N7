@@ -35,10 +35,18 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Instalar Claude Code e Codex
+        run: sudo npm install -g --silent @anthropic-ai/claude-code @openai/codex
+
+      - name: Criar usuário isolado para a IA
+        # A IA roda como outro usuário, sem acesso aos tokens do GitHub nem ao .git.
+        run: sudo useradd -m aiworker
+
       - name: Rodar agente
         env:
-          # Pode usar um segredo só com todas as chaves separadas por vírgula,
-          # ou um segredo por chave (MANUS_API_KEY_1 ... MANUS_API_KEY_10). Os dois juntos também funcionam.
+          AI_SANDBOX_USER: aiworker
+          # Cada provedor aceita um segredo com várias chaves separadas por vírgula
+          # (ex.: MANUS_API_KEYS) ou um segredo por chave (ex.: MANUS_API_KEY_1, _2, ...).
           MANUS_API_KEYS: ${{ secrets.MANUS_API_KEYS }}
           MANUS_API_KEY: ${{ secrets.MANUS_API_KEY }}
           MANUS_API_KEY_1: ${{ secrets.MANUS_API_KEY_1 }}
@@ -51,6 +59,33 @@ jobs:
           MANUS_API_KEY_8: ${{ secrets.MANUS_API_KEY_8 }}
           MANUS_API_KEY_9: ${{ secrets.MANUS_API_KEY_9 }}
           MANUS_API_KEY_10: ${{ secrets.MANUS_API_KEY_10 }}
+          ANTHROPIC_API_KEYS: ${{ secrets.ANTHROPIC_API_KEYS }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY_1: ${{ secrets.ANTHROPIC_API_KEY_1 }}
+          ANTHROPIC_API_KEY_2: ${{ secrets.ANTHROPIC_API_KEY_2 }}
+          ANTHROPIC_API_KEY_3: ${{ secrets.ANTHROPIC_API_KEY_3 }}
+          ANTHROPIC_API_KEY_4: ${{ secrets.ANTHROPIC_API_KEY_4 }}
+          ANTHROPIC_API_KEY_5: ${{ secrets.ANTHROPIC_API_KEY_5 }}
+          CLAUDE_CODE_OAUTH_TOKENS: ${{ secrets.CLAUDE_CODE_OAUTH_TOKENS }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLAUDE_CODE_OAUTH_TOKEN_1: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_1 }}
+          CLAUDE_CODE_OAUTH_TOKEN_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
+          CLAUDE_CODE_OAUTH_TOKEN_3: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_3 }}
+          CLAUDE_CODE_OAUTH_TOKEN_4: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_4 }}
+          CLAUDE_CODE_OAUTH_TOKEN_5: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_5 }}
+          OPENAI_API_KEYS: ${{ secrets.OPENAI_API_KEYS }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_API_KEY_1: ${{ secrets.OPENAI_API_KEY_1 }}
+          OPENAI_API_KEY_2: ${{ secrets.OPENAI_API_KEY_2 }}
+          OPENAI_API_KEY_3: ${{ secrets.OPENAI_API_KEY_3 }}
+          OPENAI_API_KEY_4: ${{ secrets.OPENAI_API_KEY_4 }}
+          OPENAI_API_KEY_5: ${{ secrets.OPENAI_API_KEY_5 }}
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+          CODEX_AUTH_JSON_1: ${{ secrets.CODEX_AUTH_JSON_1 }}
+          CODEX_AUTH_JSON_2: ${{ secrets.CODEX_AUTH_JSON_2 }}
+          CODEX_AUTH_JSON_3: ${{ secrets.CODEX_AUTH_JSON_3 }}
+          CODEX_AUTH_JSON_4: ${{ secrets.CODEX_AUTH_JSON_4 }}
+          CODEX_AUTH_JSON_5: ${{ secrets.CODEX_AUTH_JSON_5 }}
           GH_TOKEN: ${{ secrets.GH_PAT }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: python agent/run.py
