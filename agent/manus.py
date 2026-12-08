@@ -79,7 +79,14 @@ class ManusClient:
     def wait(self, task_id, timeout_s=3600, poll_s=20):
         start = time.time()
         while time.time() - start < timeout_s:
-            task = self.get_task(task_id)
+            try:
+                task = self.get_task(task_id)
+            except ManusError as e:
+                # Logo depois de criada, a tarefa às vezes ainda não aparece (404). Espera e tenta de novo.
+                if "404" in str(e) and time.time() - start < 300:
+                    time.sleep(poll_s)
+                    continue
+                raise
             status = (task.get("status") or "").lower()
             if status in ("completed", "succeeded", "finished", "done"):
                 return task
@@ -97,23 +104,64 @@ def file_attachment(filename, raw_bytes, mime="text/plain"):
     return {"filename": filename, "fileData": f"data:{mime};base64,{b64}"}
 
 
+URL_KEYS = ("fileUrl", "file_url", "url", "downloadUrl", "download_url", "signedUrl", "signed_url")
+NAME_KEYS = ("fileName", "file_name", "filename", "name", "title")
+TEXT_KEYS = ("text", "content", "value", "message", "result", "output_text", "final_answer", "answer")
+
+
 def extract_outputs(task):
-    """Retorna (textos, urls_de_arquivos) da saída de uma tarefa concluída."""
+    """Retorna (textos, [(nome, url)]) de uma tarefa concluída.
+
+    Percorre a resposta inteira, sem depender de um formato exato, e ignora
+    mensagens do usuário (que contêm o próprio prompt)."""
     texts, files = [], []
-    for msg in task.get("output") or []:
-        if (msg.get("role") or "assistant") != "assistant":
-            continue
-        content = msg.get("content") or []
-        if isinstance(content, str):
-            texts.append(content)
-            continue
-        for part in content:
-            if part.get("text"):
-                texts.append(part["text"])
-            url = part.get("fileUrl") or part.get("file_url") or part.get("url")
+
+    def walk(node, in_user=False):
+        if isinstance(node, dict):
+            role = str(node.get("role", "")).lower()
+            if role == "user" or (node.get("type") in ("input_text", "input_file")):
+                return
+            url = next((node[k] for k in URL_KEYS if isinstance(node.get(k), str)
+                        and node[k].startswith("http")), None)
             if url:
-                files.append((part.get("fileName") or part.get("filename") or "", url))
+                name = next((str(node[k]) for k in NAME_KEYS if node.get(k)), url.split("?")[0].rsplit("/", 1)[-1])
+                files.append((name, url))
+            for k, v in node.items():
+                if k in ("input", "prompt", "instructions", "metadata"):
+                    continue
+                if isinstance(v, str) and k in TEXT_KEYS and v.strip():
+                    texts.append(v)
+                else:
+                    walk(v)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(task.get("output", task))
+    for k in ("result", "final_output", "attachments", "files", "outputs"):
+        if k in task and k != "output":
+            walk(task[k])
+    # remove duplicados mantendo a ordem
+    seen = set()
+    texts = [t for t in texts if not (t in seen or seen.add(t))]
+    seen = set()
+    files = [f for f in files if not (f[1] in seen or seen.add(f[1]))]
     return texts, files
+
+
+def describe(task):
+    """Resumo da ESTRUTURA da resposta (sem o conteúdo), para diagnóstico no log."""
+    def shape(node, depth=0):
+        if depth > 5:
+            return "…"
+        if isinstance(node, dict):
+            return {k: shape(v, depth + 1) for k, v in list(node.items())[:25]}
+        if isinstance(node, list):
+            return [shape(node[0], depth + 1), f"({len(node)} itens)"] if node else []
+        if isinstance(node, str):
+            return f"str[{len(node)}]" if len(node) > 40 else node
+        return node
+    return json.dumps(shape(task), ensure_ascii=False)[:3000]
 
 
 def download(url):

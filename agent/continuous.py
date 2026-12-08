@@ -24,7 +24,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from manus import CreditsExhausted, ManusError, download, extract_outputs, file_attachment
+from manus import CreditsExhausted, ManusError, describe, download, extract_outputs, file_attachment
 
 CYCLE_PROMPT = """Você é um engenheiro de software sênior trabalhando de forma TOTALMENTE AUTÔNOMA
 no repositório GitHub "{repo}". Este é o ciclo {cycle} de {total}.
@@ -63,7 +63,8 @@ ENTREGA (obrigatório)
   "tests": "comando rodado e resultado",
   "next_ideas": ["ideias novas para ciclos futuros"]
 }}
-Se não conseguir anexar arquivos, coloque o patch inteiro num bloco ```diff na resposta.
+3) Coloque TAMBÉM o patch inteiro num bloco ```diff na sua resposta final (mesmo que tenha anexado o arquivo).
+Se o patch for grande demais para a resposta, o arquivo changes.patch anexado é obrigatório.
 """
 
 
@@ -91,32 +92,81 @@ def git(args, cwd, check=True):
 
 # ---------------------------------------------------------------- Resposta da Manus
 
+def _find_patch(text):
+    """Acha um diff no texto: num bloco de código ou solto (começando em 'diff --git')."""
+    for m in re.finditer(r"```[a-zA-Z]*\s*\n(.*?)```", text, re.S):
+        if "diff --git" in m.group(1) or re.search(r"^--- a/", m.group(1), re.M):
+            return m.group(1)
+    i = text.find("diff --git")
+    if i >= 0:
+        chunk = text[i:]
+        j = chunk.find("```")
+        return chunk[:j] if j > 0 else chunk
+    return None
+
+
+def _find_meta(text):
+    for block in re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S) + [text]:
+        a, b = block.find("{"), block.rfind("}")
+        if a < 0 or b <= a:
+            continue
+        try:
+            data = json.loads(block[a:b + 1])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict) and ("title" in data or "plan" in data or "files" in data):
+            return data
+    return None
+
+
+def _files_to_patch(files_list, workdir):
+    """Formato alternativo: {"files": [{"path", "content"}]} com arquivos completos."""
+    root = Path(workdir).resolve()
+    n = 0
+    for f in files_list:
+        rel = str(f.get("path", "")).strip().lstrip("/")
+        target = (root / rel).resolve()
+        if not rel or root not in target.parents or ".git" in Path(rel).parts:
+            continue
+        if f.get("action") == "delete":
+            target.unlink(missing_ok=True)
+            n += 1
+        elif isinstance(f.get("content"), str):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(f["content"], encoding="utf-8")
+            n += 1
+    return n
+
+
 def parse_cycle(task):
     texts, files = extract_outputs(task)
     patch, meta = None, None
     for name, url in files:
         low = name.lower()
+        if not low.endswith((".patch", ".diff", ".json", ".txt", ".md")) and "." in low[-6:]:
+            continue
         try:
-            if low.endswith((".patch", ".diff")) and patch is None:
-                patch = download(url).decode("utf-8", errors="replace")
-            elif low.endswith(".json") and meta is None:
-                meta = json.loads(download(url).decode("utf-8"))
+            body = download(url).decode("utf-8", errors="replace")
         except Exception as e:  # noqa: BLE001
             log("Falha ao baixar", name, e)
+            continue
+        if patch is None:
+            patch = _find_patch(body) if not body.lstrip().startswith("diff --git") else body
+        if meta is None:
+            meta = _find_meta(body)
     for t in reversed(texts):
         if meta is None:
-            for block in re.findall(r"```json\s*(\{.*?\})\s*```", t, re.S):
-                try:
-                    meta = json.loads(block)
-                    break
-                except json.JSONDecodeError:
-                    pass
+            meta = _find_meta(t)
         if patch is None:
-            m = re.search(r"```(?:diff|patch)\s*\n(.*?)```", t, re.S)
-            if m:
-                patch = m.group(1)
+            patch = _find_patch(t)
     if meta is None:
         meta = {"title": "Ciclo automático", "summary": "\n".join(texts)[-3000:]}
+    if patch is None:
+        log(f"Nenhum patch encontrado. {len(texts)} texto(s), {len(files)} arquivo(s): "
+            f"{[n for n, _ in files][:10]}")
+        log("Estrutura da resposta da Manus:", describe(task))
+        if texts:
+            log("Fim do último texto da Manus:", texts[-1][-1500:].replace("\n", " | "))
     return meta, patch
 
 
@@ -246,18 +296,23 @@ def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False)
                "title": str(meta.get("title", ""))[:150], "area": meta.get("area", ""),
                "next_ideas": [str(i)[:200] for i in (meta.get("next_ideas") or [])][:5]}
 
+        if (not patch or not patch.strip()) and isinstance(meta.get("files"), list) and meta["files"]:
+            if _files_to_patch(meta["files"], work):
+                log("Usando os arquivos completos enviados pela Manus (sem patch).")
+                patch = "__files__"
         if not patch or not patch.strip():
             rec["result"] = "sem patch"
             return rec
-        pf = Path(tmp) / "changes.patch"
-        pf.write_text(patch if patch.endswith("\n") else patch + "\n")
-        ap = git(["apply", "--whitespace=nowarn", "--recount", str(pf)], cwd=work, check=False)
-        if ap.returncode != 0:
-            ap = git(["apply", "--3way", "--whitespace=nowarn", str(pf)], cwd=work, check=False)
-        if ap.returncode != 0:
-            log("Patch não aplicou:", ap.stderr[:500])
-            rec["result"] = "patch não aplicou"
-            return rec
+        if patch != "__files__":
+            pf = Path(tmp) / "changes.patch"
+            pf.write_text(patch if patch.endswith("\n") else patch + "\n")
+            ap = git(["apply", "--whitespace=nowarn", "--recount", str(pf)], cwd=work, check=False)
+            if ap.returncode != 0:
+                ap = git(["apply", "--3way", "--whitespace=nowarn", str(pf)], cwd=work, check=False)
+            if ap.returncode != 0:
+                log("Patch não aplicou:", ap.stderr[:500])
+                rec["result"] = "patch não aplicou"
+                return rec
         bad = [p for p in git(["diff", "--name-only"], cwd=work).stdout.split() if p.startswith(".git/")]
         if bad:
             git(["checkout", "--", "."], cwd=work)
