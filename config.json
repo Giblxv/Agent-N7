@@ -1,13 +1,4 @@
 {
-  "providers": [
-    "manus",
-    "claude",
-    "codex"
-  ],
-  "models": {
-    "claude": "",
-    "codex": ""
-  },
   "repos": [
     {
       "repo": "Giblxv/Autorip",

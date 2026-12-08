@@ -94,26 +94,6 @@ Na execução seguinte, ele continua do ciclo onde parou. O contador fica em `st
 
 **Testes:** por padrão, os testes são rodados pela própria Manus e pelo CI do repositório no PR. Usar `test_command` no modo contínuo roda o código gerado no runner do GitHub Actions, que também tem as suas chaves. Só ative se confiar no resultado.
 
-## Usar Claude e ChatGPT (Codex) além da Manus
-
-O agente usa as chaves na ordem de `"providers"` do `config.json` (padrão: `["manus", "claude", "codex"]`).
-Quando uma chave fica sem créditos ou bate no limite, ele passa para a próxima e refaz o mesmo ciclo:
-primeiro todas as chaves da Manus, depois as do Claude e por último as do Codex.
-
-| Provedor | Segredo no GitHub | Como conseguir | Custo |
-|---|---|---|---|
-| Claude (assinatura Pro/Max) | `CLAUDE_CODE_OAUTH_TOKEN` (ou `_1`, `_2`...) | no seu computador: `npm install -g @anthropic-ai/claude-code` e depois `claude setup-token`. Copie o token que ele mostrar | usa o limite da sua assinatura |
-| Claude (API) | `ANTHROPIC_API_KEY` (ou `_1`, `_2`...) | https://console.anthropic.com → API Keys | pago por uso |
-| ChatGPT / Codex (assinatura Plus/Pro) | `CODEX_AUTH_JSON` (ou `_1`, `_2`...) | no seu computador: `npm install -g @openai/codex`, depois `codex login`. Copie **todo o conteúdo** do arquivo `~/.codex/auth.json` (no Windows: `%USERPROFILE%\.codex\auth.json`) | usa o limite da sua assinatura |
-| OpenAI (API) | `OPENAI_API_KEY` (ou `_1`, `_2`...) | https://platform.openai.com/api-keys | pago por uso |
-
-Diferenças:
-- **A Manus** trabalha nos servidores dela: clona o repositório e devolve um patch.
-- **Claude Code e Codex** trabalham dentro do GitHub Actions, direto na cópia do repositório. Rodam como um usuário separado (`aiworker`), sem acesso aos tokens do GitHub nem à pasta `.git`.
-- Para escolher o modelo, preencha `"models": {"claude": "...", "codex": "..."}` no `config.json`. Vazio usa o padrão de cada CLI.
-- O login do Codex por assinatura (`auth.json`) pode expirar. Se o log mostrar erro de autenticação do Codex, faça `codex login` de novo e atualize o segredo.
-- Confira os termos de uso de cada serviço antes de usar a assinatura em automação.
-
 ## Rodar no seu computador
 
 ```bash
