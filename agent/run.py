@@ -292,6 +292,9 @@ def load_keys():
 
 def main():
     cfg = json.loads(CONFIG_PATH.read_text())
+    if cfg.get("pausado") and not DRY_RUN:
+        log('O agente está pausado ("pausado": true no config.json). Nada a fazer.')
+        return
     keys = load_keys()
     log(f"{len(keys)} chave(s) da Manus carregada(s).")
     gh_token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
