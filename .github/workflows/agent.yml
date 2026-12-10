@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: agent-n7
@@ -80,3 +81,50 @@ jobs:
             git pull --rebase --quiet "https://x-access-token:${TOKEN}@github.com/${REPO}.git" main || true
             git push "https://x-access-token:${TOKEN}@github.com/${REPO}.git" HEAD:main
           fi
+
+  # O agendamento do GitHub (schedule) tem falhado neste repositório. Este job garante a
+  # continuidade: espera até a próxima janela de trabalho (créditos renovados ou fim da pausa,
+  # no mínimo 15 minutos) e dispara a próxima execução. Assim o agente roda sem parar.
+  proxima:
+    needs: run
+    if: ${{ always() && inputs.diagnostico != true && inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Esperar a próxima janela e disparar a próxima execução
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          espera=$(python3 - <<'PY'
+          import datetime as dt, json, pathlib
+          cfg = json.loads(pathlib.Path("config.json").read_text())
+          if cfg.get("pausado"):
+              print(-1)
+              raise SystemExit
+          p = pathlib.Path("state/history.json")
+          state = json.loads(p.read_text()) if p.exists() else {}
+          ate = state.get("sem_creditos_ate")
+          segundos = 0
+          if ate:
+              fim = dt.datetime.fromisoformat(ate)
+              if fim.tzinfo is None:
+                  fim = fim.replace(tzinfo=dt.timezone.utc)
+              segundos = (fim - dt.datetime.now(dt.timezone.utc)).total_seconds() + 60
+          # entre 15 min e 5h30 (limite de um job); se faltar mais, a próxima execução espera de novo
+          print(int(min(max(segundos, 15 * 60), 330 * 60)))
+          PY
+          )
+          if [ "$espera" -lt 0 ]; then
+            echo "Agente pausado no config.json: não vou disparar a próxima execução."
+            exit 0
+          fi
+          echo "Esperando $((espera / 60)) min antes de disparar a próxima execução."
+          sleep "$espera"
+          gh api -X POST "repos/${REPO}/actions/workflows/agent.yml/dispatches" -f ref=main
+          echo "Próxima execução disparada."
