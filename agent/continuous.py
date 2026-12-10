@@ -39,8 +39,11 @@ ETAPA 1 — PESQUISA (sempre procurando coisas NOVAS)
 - Investigue o código, os testes, issues comuns desse tipo de software, boas práticas,
   bibliotecas e técnicas atuais (pesquise na internet quando for útil).
 - Escolha UMA área de melhoria que ainda NÃO foi trabalhada nos ciclos anteriores.
+- VARIE: a área deste ciclo tem de ser DIFERENTE das áreas dos últimos ciclos listados abaixo
+  (outro módulo/arquivo principal e outro tema). Não continue nem refine o trabalho deles.
 {focus_line}
 {history}
+{avoid}
 {recent}
 ETAPA 2 — LINHA DE RACIOCÍNIO COM {steps} PASSOS
 - Monte um plano com exatamente {steps} passos concretos, em ordem, para essa melhoria
@@ -51,6 +54,9 @@ ETAPA 3 — EXECUÇÃO
 - Rode os testes. Só entregue mudanças com os testes passando.
 - Mudanças reais, seguras e revisáveis. Não reescreva o projeto inteiro, não apague
   funcionalidades, não adicione segredos nem dados pessoais, mantenha o estilo do projeto.
+- NÃO crie notas de versão/release (ex.: docs/releases/*), NÃO mude o número da versão do
+  projeto e NÃO mexa no instalador: quem publica as versões é o dono do projeto.
+{protected_note}
 
 ENTREGA (obrigatório)
 1) Gere o patch a partir da raiz do repositório:  git add -A && git diff --cached > changes.patch
@@ -293,9 +299,40 @@ def history_text(state, repo, limit=40):
         ideas += r.get("next_ideas", [])
     out = "- JÁ FEITO nos ciclos anteriores (NÃO repita, procure algo novo):\n" + "\n".join(lines) + "\n"
     if ideas:
-        out += "- Ideias anotadas em ciclos anteriores (use se ainda fizerem sentido):\n" + \
+        out += "- Ideias anotadas em ciclos anteriores (use só se forem de uma área diferente das proibidas):\n" + \
                "\n".join(f"  * {i}" for i in ideas[:10]) + "\n"
     return out
+
+
+def avoid_text(state, repo, n=3):
+    """Áreas dos últimos ciclos com commit: o próximo ciclo deve ir para outra área."""
+    done = [r for r in state.get("runs", []) if r.get("repo") == repo and r.get("result") == "commit"]
+    if not done:
+        return ""
+    lines = [f"  * [{r.get('area', '?')}] {r.get('title', '')}" for r in done[-n:]]
+    return ("- ÁREAS PROIBIDAS NESTE CICLO (trabalhadas nos últimos ciclos; escolha outra bem diferente):\n"
+            + "\n".join(lines) + "\n")
+
+
+def revert_protected(workdir, prefixes):
+    """Desfaz mudanças em caminhos protegidos (ex.: notas de versão). Devolve os caminhos desfeitos."""
+    if not prefixes:
+        return []
+    out = git(["status", "--porcelain", "--untracked-files=all"], cwd=workdir).stdout
+    reverted = []
+    for line in out.splitlines():
+        status, path = line[:2], line[3:].strip().strip('"')
+        if " -> " in path:
+            path = path.split(" -> ", 1)[1]
+        if not any(path == p.rstrip("/") or path.startswith(p) for p in prefixes):
+            continue
+        if status.strip() in ("??", "A"):
+            git(["rm", "-q", "--cached", "--ignore-unmatch", "--", path], cwd=workdir, check=False)
+            (Path(workdir) / path).unlink(missing_ok=True)
+        else:
+            git(["checkout", "HEAD", "--", path], cwd=workdir, check=False)
+        reverted.append(path)
+    return reverted
 
 
 def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False):
@@ -304,6 +341,7 @@ def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False)
     steps = int(repo_cfg.get("steps_per_cycle", cfg.get("steps_per_cycle", 15)))
     branch = repo_cfg.get("work_branch", "manus/evolucao")
     test_cmd = repo_cfg.get("test_command", "")
+    protected = list(repo_cfg.get("protected_paths", []))
 
     info = gh_api("GET", f"/repos/{repo}", token)
     base = repo_cfg.get("base_branch") or info.get("default_branch", "main")
@@ -331,6 +369,9 @@ def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False)
             test_hint=test_cmd or "descubra pelo README/CI",
             focus_line=f"- Prioridades do dono do projeto: {repo_cfg['focus']}" if repo_cfg.get("focus") else "",
             history=history_text(state, repo),
+            avoid=avoid_text(state, repo, int(repo_cfg.get("avoid_last_areas", 3))),
+            protected_note=("- NÃO altere estes caminhos (mudanças neles são descartadas): "
+                            + ", ".join(protected)) if protected else "",
             recent=recent_activity(repo, token, work, base, branch, gh_api),
         )
         if dry_run:
@@ -362,6 +403,9 @@ def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False)
                 log("Patch não aplicou:", ap.stderr[:500])
                 rec["result"] = "patch não aplicou"
                 return rec
+        dropped = revert_protected(work, protected)
+        if dropped:
+            log("Mudanças descartadas em caminhos protegidos:", ", ".join(dropped))
         bad = [p for p in git(["diff", "--name-only"], cwd=work).stdout.split() if p.startswith(".git/")]
         if bad:
             git(["checkout", "--", "."], cwd=work)
