@@ -484,10 +484,470 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/153",
       "date": "2026-12-08T22:31:11"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 37,
+      "task": "KQE8ucuKyCHoA8oDZooVcK",
+      "title": "Encerramento seguro do observer após falha de inicialização",
+      "area": "confiabilidade da hot-folder",
+      "next_ideas": [
+        "Adicionar teste de integração com uma falha real de inicialização do backend do watchdog em ambiente Windows.",
+        "Medir e expor no diagnóstico local a quantidade de retries do observer sem registrar caminhos.",
+        "Avaliar uma espera interruptível para o polling quando o servidor recebe shutdown."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T01:34:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 38,
+      "task": "4HWQPNLCWDJpJnvY8XiCpe",
+      "title": "Shutdown interrompível do monitor do painel",
+      "area": "Confiabilidade do servidor",
+      "next_ideas": [
+        "Adicionar uma métrica agregada de latência entre o pedido de shutdown e o encerramento efetivo.",
+        "Avaliar a propagação do mesmo evento de parada para o loop de integração Trello.",
+        "Adicionar um teste de integração que encerre o servidor enquanto o monitor de inatividade está bloqueado.",
+        "Revisar o encerramento cooperativo dos workers daemon restantes durante o fechamento da janela nativa."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T01:43:33"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 39,
+      "task": "VchzvDwGjM4bbn2aBwgEok",
+      "title": "Shutdown cooperativo das integrações",
+      "area": "confiabilidade do servidor e integrações",
+      "next_ideas": [
+        "Adicionar teste de integração com servidor HTTP real e worker de integração ativo durante o shutdown.",
+        "Avaliar cancelamento cooperativo de chamadas de rede de integração que já estejam em andamento.",
+        "Medir no diagnóstico local o tempo entre o pedido de shutdown e o encerramento efetivo de cada worker."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T01:52:26"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 40,
+      "task": "mviRHLiDQ5QppQaFM5ivZa",
+      "title": "Métrica de encerramento do worker de integrações",
+      "area": "observabilidade e confiabilidade do servidor",
+      "next_ideas": [
+        "Adicionar teste de integração com servidor HTTP real e worker de integrações ativo durante o shutdown.",
+        "Medir separadamente o tempo gasto em outbox_flush e pull_trello no diagnóstico local.",
+        "Adicionar um limite configurável de espera para o encerramento gracioso do worker.",
+        "Expor contadores agregados de chamadas de integração concluídas e interrompidas por modo offline."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T02:01:19"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 41,
+      "task": "jUaHV2hNq7AKb765wi3T4s",
+      "title": "Validação defensiva do payload Trello",
+      "area": "confiabilidade das integrações e da hot-folder",
+      "next_ideas": [
+        "Adicionar uma métrica agregada para respostas Trello descartadas por formato inválido.",
+        "Cobrir respostas HTTP Trello com códigos de erro e corpos JSON estruturados.",
+        "Adicionar teste de recuperação quando a resposta remota alterna entre payload válido e inválido durante o polling."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T02:12:17"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 42,
+      "task": "LQ9BihEyxRbw5AYxxiHRYD",
+      "title": "Métrica agregada para respostas Trello inválidas",
+      "area": "observabilidade e confiabilidade das integrações",
+      "next_ideas": [
+        "Adicionar contadores separados para falhas HTTP Trello e falhas de download de anexos.",
+        "Medir separadamente a duração do polling Trello e do flush da outbox no diagnóstico.",
+        "Adicionar teste de integração com servidor HTTP real alternando respostas 200, 429 e 500.",
+        "Avaliar um limite configurável de espera para o encerramento gracioso do worker de integrações."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T02:21:08"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 43,
+      "task": "nVMvu7oafawyqs3JuuU8hT",
+      "title": "Verificação dupla de integridade no atualizador",
+      "area": "segurança e confiabilidade do atualizador",
+      "next_ideas": [
+        "Adicionar verificação de imutabilidade da release antes do download quando a API disponibilizar esse estado.",
+        "Avaliar assinatura Sigstore ou outra assinatura verificável para complementar os hashes.",
+        "Adicionar um teste de integração com respostas reais simuladas da API contendo digest coincidente e divergente.",
+        "Registrar métricas separadas para releases ignoradas por ausência de digest e por divergência de hash."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T02:29:38"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 44,
+      "task": "mJeRkmcZCqy6QD38FqwpGm",
+      "title": "Métricas separadas para falhas do Trello",
+      "area": "observabilidade e confiabilidade das integrações",
+      "next_ideas": [
+        "Adicionar contadores separados por classe HTTP Trello, como 401, 403, 429 e 5xx, mantendo cardinalidade limitada.",
+        "Registrar duração agregada do polling Trello e do flush da outbox no diagnóstico.",
+        "Avaliar backoff específico para respostas 429 usando os cabeçalhos de limite da API.",
+        "Adicionar teste de integração alternando respostas 200, 429 e 500 em um servidor HTTP local."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T02:38:29"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 45,
+      "task": "Du7o8VkWAp3MoUnHV39Lox",
+      "title": "Detectar alteração do PRT durante envio TCP",
+      "area": "Confiabilidade do envio TCP ao PrintExp",
+      "next_ideas": [
+        "Testar a substituição do arquivo por outro de mesmo tamanho durante uma transmissão.",
+        "Adicionar teste TCP local para encerramento abrupto depois de receber parte do PRT.",
+        "Avaliar um limite configurável de duração total para a espera pela resposta do receptor."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T02:49:30"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 46,
+      "task": "XUnKQzXYJcKtuMXZVEoGAr",
+      "title": "Detectar troca do PRT antes do envio TCP",
+      "area": "Confiabilidade do envio TCP ao PrintExp",
+      "next_ideas": [
+        "Adicionar um teste que substitui o conteúdo do mesmo arquivo durante o envio, mantendo o tamanho.",
+        "Avaliar validação por digest em sistemas de arquivos com metadados ou timestamps pouco confiáveis."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T02:58:04"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 47,
+      "task": "ncKy39auQLQTcCgRgKRoyU",
+      "title": "Regressão para mutação in-place de PRT",
+      "area": "Cobertura de testes e confiabilidade do envio TCP",
+      "next_ideas": [
+        "Testar alteração concorrente que restaure também o timestamp, para delimitar as garantias da verificação por metadados.",
+        "Adicionar teste TCP local em que o receptor fecha abruptamente após receber parte do PRT.",
+        "Avaliar um limite configurável para o tempo total de espera por resposta do receptor."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T03:06:16"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 48,
+      "task": "exuASLuhwZTThNU3NJzFXQ",
+      "title": "Testar reset TCP durante envio parcial",
+      "area": "Confiabilidade do envio TCP e cobertura de testes",
+      "next_ideas": [
+        "Avaliar um limite configurável para a duração total de espera por resposta do receptor.",
+        "Investigar opções de teste de reset TCP compatíveis com Windows na CI."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T03:14:33"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 49,
+      "task": "m9ufvc9zpsGCMU9xPCVVYG",
+      "title": "Validar a arte antes de publicar o PRT",
+      "area": "Confiabilidade da hot-folder e geração de PRT",
+      "next_ideas": [
+        "Adicionar um teste de integração no Windows para a mutação da origem durante o RIP.",
+        "Registrar nos diagnósticos locais uma contagem agregada de origens alteradas durante o processamento."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T03:24:45"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 50,
+      "task": "kdNQVW42JXiQ73Ych92WLQ",
+      "title": "Limitar a espera total pela resposta TCP",
+      "area": "Confiabilidade do envio TCP ao PrintExp",
+      "next_ideas": [
+        "Avaliar um prazo total para o envio, além do timeout por operação de escrita.",
+        "Adicionar regressão em Windows para um receptor que envia respostas lentas continuamente."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T03:33:36"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 51,
+      "task": "PD4g8s8dgDjCG5sKuFEJdS",
+      "title": "Leitura PRT consistente durante troca do arquivo",
+      "area": "Robustez do leitor PRT",
+      "next_ideas": [
+        "Adicionar uma regressão Windows para substituição atômica do arquivo enquanto uma fatia PRT está aberta.",
+        "Testar a resposta do leitor se um PRT for truncado no mesmo inode durante o mapeamento.",
+        "Cobrir erros de escrita por disco cheio no gravador PRT e confirmar que a saída incompleta não é publicada."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T03:43:08"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 52,
+      "task": "3ALaBr5rY9VaqYYtHWQD43",
+      "title": "Gravação integral e segura do PRT",
+      "area": "Robustez do RIP e geração de PRT",
+      "next_ideas": [
+        "Cobrir ENOSPC durante a gravação do cabeçalho e durante flush/finalização.",
+        "Executar regressões de escrita parcial e falha de disco na CI Windows."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T03:52:23"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 53,
+      "task": "LAJ798B4sPzz8x6AoNbjJY",
+      "title": "Testes de disco cheio nas fronteiras da gravação PRT",
+      "area": "Testes e confiabilidade da gravação PRT",
+      "next_ideas": [
+        "Executar essas regressões também na CI Windows.",
+        "Testar uma gravação parcial do cabeçalho seguida de ENOSPC.",
+        "Avaliar se a mensagem apresentada ao usuário identifica claramente erros de falta de espaço em disco."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T04:01:16"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 54,
+      "task": "35WhdMCmRSWctKCnPSyj3X",
+      "title": "Rejeitar chaves JSON duplicadas",
+      "area": "Robustez e segurança do servidor HTTP",
+      "next_ideas": [
+        "Adicionar testes de interoperabilidade HTTP em Windows para clientes que enviam corpos JSON inválidos.",
+        "Avaliar limites explícitos de profundidade para JSON profundamente aninhado.",
+        "Documentar no contrato da API que chaves duplicadas são inválidas."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T04:09:30"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 55,
+      "task": "WfNAFWwerpcf3ZjMBMc398",
+      "title": "Limitar o aninhamento do JSON recebido",
+      "area": "Robustez e segurança do servidor HTTP",
+      "next_ideas": [
+        "Adicionar casos de fuzz para strings JSON com sequências variadas de escapes e delimitadores.",
+        "Considerar uma regressão dedicada para o comportamento de parsing no Windows."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T04:19:02"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 56,
+      "task": "arcn7Nvcb7CHPDQC6BRCfp",
+      "title": "Regressões para escapes no scanner JSON",
+      "area": "Cobertura de testes do servidor",
+      "next_ideas": [
+        "Adicionar casos determinísticos de UTF-8 inválido e escapes Unicode malformados ao parsing HTTP.",
+        "Executar a nova matriz de regressão na CI do Windows.",
+        "Considerar um teste diferencial que compare a pré-validação com json.loads em entradas geradas."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T04:28:54"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 57,
+      "task": "Qyp5qY83J7Haj5adcXmdKa",
+      "title": "Prazo total para corpos HTTP",
+      "area": "Confiabilidade do servidor",
+      "next_ideas": [
+        "Adicionar uma métrica específica para requisições encerradas por prazo excedido.",
+        "Avaliar um prazo total separado para a leitura de cabeçalhos HTTP.",
+        "Acrescentar um teste de integração em Windows para cliente que interrompe o envio durante o corpo."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T04:43:10"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 58,
+      "task": "Lu87S8D2j6J42bJCGiDJSX",
+      "title": "Prazo total para leitura de cabeçalhos HTTP",
+      "area": "Confiabilidade e segurança do servidor HTTP",
+      "next_ideas": [
+        "Adicionar um teste de integração Windows para um cliente que envia cabeçalhos lentamente até o timeout.",
+        "Expor no painel uma indicação agregada de encerramentos por timeout de cabeçalho.",
+        "Adicionar casos de fuzz para limites de tamanho, término de linha e caracteres inválidos no bloco de cabeçalhos."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T04:58:27"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 59,
+      "task": "Se363aaq25QfmDshPUwP8z",
+      "title": "Leitura HTTP limitada sem consumir bytes excedentes",
+      "area": "Confiabilidade e testes do servidor HTTP",
+      "next_ideas": [
+        "Adicionar testes de integração Windows para clientes que enviam corpos lentamente até o prazo total.",
+        "Expor no painel uma indicação agregada de requisições encerradas por timeout de corpo.",
+        "Adicionar fuzzing determinístico para combinações de Content-Length, fragmentos parciais e desconexões.",
+        "Adicionar uma métrica separada para corpos incompletos encerrados antes do Content-Length declarado."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T05:07:38"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 60,
+      "task": "R7fzjVADdNX6EENMFyUxco",
+      "title": "Métrica para corpos HTTP incompletos",
+      "area": "observabilidade e confiabilidade do servidor HTTP",
+      "next_ideas": [
+        "Adicionar um teste de integração Windows para cliente que encerra a conexão durante um upload.",
+        "Criar fuzzing determinístico combinando Content-Length, EOF, fragmentos parciais e desconexões.",
+        "Expor no painel uma indicação agregada de corpos HTTP incompletos.",
+        "Separar métricas de EOF prematuro e timeout durante a leitura do corpo."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T05:16:52"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 61,
+      "task": "mFsngX3v4NynXoCwfuBXAd",
+      "title": "Separar causas de corpos HTTP incompletos",
+      "area": "observabilidade e confiabilidade do servidor HTTP",
+      "next_ideas": [
+        "Expor no painel uma visualização agregada das duas causas, mantendo os contadores sem cardinalidade alta.",
+        "Adicionar testes de integração Windows para clientes que encerram a conexão durante uploads parciais.",
+        "Medir a distribuição de duração dos uploads incompletos com buckets locais e limitados.",
+        "Criar fuzzing determinístico combinando Content-Length, EOF, fragmentos parciais e timeout."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T05:26:45"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 62,
+      "task": "WqsdvCymDgKLVScpNH6dAh",
+      "title": "Exibir uploads HTTP incompletos no painel",
+      "area": "experiência do painel e observabilidade do servidor HTTP",
+      "next_ideas": [
+        "Adicionar um teste de navegador que valide a atualização visual do indicador com snapshots de métricas diferentes.",
+        "Permitir que o operador abra o diagnóstico local diretamente ao clicar no aviso, mantendo os mesmos limites de dados agregados."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T05:35:58"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 63,
+      "task": "Dou2bQ8aUXJJjaU9JigKCT",
+      "title": "Preservar o enquadramento HTTP em read(0)",
+      "area": "robustez e testes do servidor HTTP",
+      "next_ideas": [
+        "Adicionar um teste de modelo para sequências variadas de tamanhos de leitura no _RequestBody.",
+        "Cobrir uma sequência keep-alive com upload incompleto seguido de uma nova requisição.",
+        "Medir separadamente conexões fechadas pelo limite de descarte do corpo."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T05:44:53"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 64,
+      "task": "HgmpTGA7kBcoDvf4f4SJf7",
+      "title": "Recuperar a hot-folder após perda de eventos do watchdog",
+      "area": "confiabilidade da hot-folder",
+      "next_ideas": [
+        "Adicionar uma métrica local agregada para contagem de eventos perdidos e varreduras de reconciliação.",
+        "Criar um teste de integração Windows que gere uma rajada suficiente para provocar overflow do ReadDirectoryChangesW."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T05:58:50"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 65,
+      "task": "3F4Gxe25mPcfTDcv5B4jjq",
+      "title": "Ciclo automático",
+      "area": "",
+      "next_ideas": [],
+      "result": "sem patch",
+      "date": "2026-12-10T06:08:20"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 66,
+      "task": "FpBoCVdWWFo9mSrTKngxVJ",
+      "title": "Métricas de reconciliação da hot-folder",
+      "area": "observabilidade e confiabilidade da hot-folder",
+      "next_ideas": [
+        "Adicionar uma série temporal local limitada para comparar períodos com e sem overflow.",
+        "Exibir a última ocorrência de reconciliação no diagnóstico sem registrar horário de arquivo ou caminho.",
+        "Criar um teste multiplataforma que valide a recuperação após reinício do processo durante uma reconciliação."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T06:16:54"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 67,
+      "task": "45qGLcPKkPppwJb48vfzAb",
+      "title": "Registrar a última reconciliação da hot-folder",
+      "area": "observabilidade e confiabilidade da hot-folder",
+      "next_ideas": [
+        "Exibir a idade da última reconciliação na área de diagnóstico do painel.",
+        "Adicionar um teste multiplataforma que valide a recuperação após reinício durante uma reconciliação.",
+        "Criar uma métrica agregada limitada para separar reconciliações recentes e antigas."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T06:25:26"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 36
+    "Giblxv/Autorip": 67
   },
-  "sem_creditos_ate": "2026-12-09T12:00+00:00"
+  "sem_creditos_ate": "2026-12-10T12:00+00:00"
 }
