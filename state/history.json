@@ -944,10 +944,186 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/153",
       "date": "2026-12-10T06:25:26"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 68,
+      "result": "erro: GitHub GET /repos/Giblxv/Autorip: HTTP 503 {\"message\": \"No server is currently available to service your request. Sorry about that. Please try resubmitting your request and contact us if the problem persists.\"}\r\n",
+      "date": "2026-12-10T12:01:13"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 69,
+      "task": "KTQUT2e56J6wvzJHK79kfZ",
+      "title": "Coalescer contagens concorrentes de tinta",
+      "area": "desempenho e confiabilidade da estimativa de tinta",
+      "next_ideas": [
+        "Adicionar uma métrica local limitada para distinguir hits, misses e coalescências do cache de tinta.",
+        "Avaliar um benchmark controlado do catálogo quando vários aparelhos consultam simultaneamente estimativas de PRT.",
+        "Adicionar um teste multiplataforma para invalidar a contagem quando um PRT é substituído mantendo o mesmo nome."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T12:09:57"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 70,
+      "task": "hx2QHtEazhzguGibgk7ZJz",
+      "title": "Corrigir limite local do leitor de relatórios CSV",
+      "area": "confiabilidade e testes do relatório CSV",
+      "next_ideas": [
+        "Adicionar teste multiplataforma para exportação de relatórios com nomes Unicode.",
+        "Avaliar uma métrica local limitada para falhas de exportação do relatório.",
+        "Testar a leitura do relatório quando o processo é interrompido durante um append.",
+        "Adicionar benchmark controlado para exportação de arquivos mensais próximos do limite de 64 MiB."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T12:18:15"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 71,
+      "result": "erro: git push falhou: To https://github.com/Giblxv/Autorip.git\n ! [rejected]        manus/evolucao -> manus/evolucao (fetch first)\nerror: failed to push some refs to 'https://github.com/Giblxv/Autorip.git'\nhint: Updates were rejected because the remote contains work that you do not\nhint: have locally. Th",
+      "date": "2026-12-10T12:28:13"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 72,
+      "task": "YFgVkB7Sg5myzwmcTNpc3s",
+      "title": "Rejeitar rotações fracionárias no planejador",
+      "area": "planejamento de folha e validação de layout",
+      "next_ideas": [
+        "Adicionar teste de integração HTTP para rotação inválida enviada pelo painel.",
+        "Exibir uma mensagem específica no painel quando a rotação informada não for múltipla de 90 graus."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T12:42:17"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 73,
+      "task": "BnYMYbXxL4hHRecsN5QAv3",
+      "title": "Restringir navegação do painel iOS ao servidor conectado",
+      "area": "segurança e confiabilidade do cliente móvel",
+      "next_ideas": [
+        "Adicionar teste de integração do WebView com redirecionamento HTTP para host externo.",
+        "Oferecer uma ação explícita para abrir links externos no navegador do sistema.",
+        "Registrar localmente apenas a contagem de navegações bloqueadas no diagnóstico do aplicativo.",
+        "Adicionar teste multiplataforma para endereços IPv6 com portas padrão e não padrão."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T12:50:33"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 74,
+      "task": "REeNAaPjW7odJ6tgGHiYdV",
+      "title": "Parsing defensivo das respostas dos provedores de IA",
+      "area": "confiabilidade das integrações de IA",
+      "next_ideas": [
+        "Adicionar testes de contrato para respostas de erro específicas de cada provedor.",
+        "Registrar métricas locais agregadas para respostas inválidas do agente, sem payloads ou credenciais.",
+        "Adicionar timeout separado para leitura de respostas grandes das APIs de IA."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T13:04:37"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 75,
+      "task": "7zJJpNBsE5oZzH3CLebTmx",
+      "title": "Regressão para exportação de relatórios com nomes Unicode",
+      "area": "cobertura de testes e confiabilidade do relatório CSV",
+      "next_ideas": [
+        "Adicionar uma matriz de CI para validar explicitamente Python 3.12 e 3.13.",
+        "Cobrir relatórios legados com linhas truncadas exatamente em uma fronteira multibyte UTF-8.",
+        "Adicionar teste de exportação concorrente durante a gravação de um relatório mensal.",
+        "Medir e registrar o tempo de exportação de relatórios próximos ao limite de 64 MiB."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T13:12:20"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 76,
+      "task": "PSLBtQcf2vp7dCaPfMC3y3",
+      "title": "Adicionar Python 3.13 à matriz de CI",
+      "area": "CI e compatibilidade entre versões do Python",
+      "next_ideas": [
+        "Adicionar uma verificação automatizada para garantir que cada versão da matriz instale todas as dependências sem fallback de compilação inesperado.",
+        "Medir separadamente o tempo da suíte por sistema operacional e versão do Python no resumo do workflow."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T13:19:58"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 77,
+      "task": "BQrstEyiqHAFGcjPfDxCNa",
+      "title": "Publicação segura do sidecar do agente PrintExp",
+      "area": "Confiabilidade do agente PrintExp e dos metadados pós-impressão",
+      "next_ideas": [
+        "Adicionar execução Windows real do teste de publicação do sidecar no CI.",
+        "Registrar métrica local para sidecars preservados por colisão de destino.",
+        "Adicionar verificação de estabilidade do sidecar durante cópia cross-volume."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T13:34:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 78,
+      "task": "gN2QvazXCeF4H7emBvkpwC",
+      "title": "Coalescer decodificações concorrentes de marcas d’água",
+      "area": "desempenho do motor de imagem e testes de concorrência",
+      "next_ideas": [
+        "Adicionar métricas opcionais de hits, coalescências e tempo aguardado no cache de marcas d’água.",
+        "Avaliar coalescência semelhante para geração concorrente de miniaturas de artes."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T13:43:18"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 79,
+      "task": "AzE8enEDti7stN9SAzFuoD",
+      "title": "Parsing estrito da configuração JSON",
+      "area": "integridade e robustez do arquivo de configuração",
+      "next_ideas": [
+        "Adicionar diagnóstico específico para configurações truncadas ou inválidas no painel.",
+        "Criar uma ferramenta de validação offline para verificar autorip.json antes da inicialização.",
+        "Cobrir permissões inseguras do arquivo de configuração em plataformas Windows."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T13:51:37"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 80,
+      "task": "fwi66i9TDcsn4XyVV9KK7a",
+      "title": "Ignorar miniaturas que não são arquivos regulares",
+      "area": "experiência do painel e catálogo de impressos",
+      "next_ideas": [
+        "Adicionar uma regressão específica para pontos de reparse do Windows.",
+        "Registrar opcionalmente no diagnóstico a contagem de miniaturas inválidas sem incluir caminhos locais."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-10T14:00:36"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 67
+    "Giblxv/Autorip": 80
   },
-  "sem_creditos_ate": "2026-12-10T12:00+00:00"
+  "sem_creditos_ate": "2026-12-11T12:00+00:00"
 }
