@@ -8,7 +8,12 @@
       "steps_per_cycle": 15,
       "work_branch": "manus/evolucao",
       "focus": "robustez do RIP e da geração de PRT, desempenho do motor de imagem, confiabilidade da hot-folder e do servidor, experiência do painel, cobertura de testes e documentação",
-      "test_command": ""
+      "test_command": "",
+      "protected_paths": [
+        "docs/releases/",
+        "installer.iss"
+      ],
+      "avoid_last_areas": 3
     }
   ],
   "default_focus": "encontrar e corrigir bugs, melhorar tratamento de erros, legibilidade e adicionar testes onde faltar",

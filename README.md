@@ -118,6 +118,8 @@ O agente usa a **API v2 da Manus**. Ele cria a tarefa com `task.create`, acompan
 
 Para pausar o agente sem desligar o workflow, coloque `"pausado": true` no `config.json`. Para investigar a API sem gastar créditos, rode o workflow à mão com a opção **diagnostico** marcada.
 
+Para variar os temas, a cada ciclo o agente proíbe as áreas dos últimos ciclos (`avoid_last_areas` no `config.json`, padrão 3). Caminhos listados em `protected_paths` (para o Autorip: `docs/releases/` e `installer.iss`) nunca são alterados: o agente descarta mudanças neles antes do commit. A Manus também é instruída a não criar notas de versão nem mudar o número da versão.
+
 O histórico de tarefas fica em `state/history.json`. O agente usa esse histórico para não pedir a mesma melhoria duas vezes.
 
 ## Observações
