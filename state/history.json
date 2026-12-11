@@ -1120,10 +1120,479 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/153",
       "date": "2026-12-10T14:00:36"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 81,
+      "task": "jKYXLpKG7gH3XLrHBHbXZW",
+      "title": "Evitar colisões de saída no processamento em lote",
+      "area": "backend experimental de processamento em lote e cobertura de testes",
+      "next_ideas": [
+        "Adicionar limpeza controlada de placeholders ou saídas parciais quando um worker do lote falhar.",
+        "Adicionar uma opção explícita de política de colisão: preservar, substituir ou abortar.",
+        "Cobrir execução do backend experimental com nomes Unicode e nomes-base muito longos no Windows."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T12:10:08"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 82,
+      "task": "TQCzat5hkafjMW97MzwUSf",
+      "title": "Fallback robusto para limites cgroup de CPU e memória",
+      "area": "robustez e desempenho adaptativo do motor RIP",
+      "next_ideas": [
+        "Adicionar testes para quotas cgroup com valores extremamente grandes e overflow lógico.",
+        "Cobrir ambientes Linux com hierarquias cgroup montadas em caminhos não padrão.",
+        "Adicionar diagnóstico opcional e anonimizado da fonte de limite usada no planejamento.",
+        "Avaliar uma pequena margem configurável para memória reservada pelo sistema durante RIPs concorrentes."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T12:18:25"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 83,
+      "task": "RBfz55i7s8cBRU6mqoAPCz",
+      "title": "Evitar releituras espúrias no cache do catálogo PRT",
+      "area": "desempenho do painel e catálogo de impressos",
+      "next_ideas": [
+        "Medir a redução de leituras de cabeçalho em listagens frequentes com centenas de PRTs.",
+        "Adicionar benchmark do catálogo com sidecars e miniaturas concorrentes.",
+        "Avaliar um cache de diretório com invalidação baseada em eventos quando o painel estiver aberto.",
+        "Cobrir explicitamente arquivos PRT em volumes de rede Windows e POSIX."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T12:27:21"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 84,
+      "task": "DYNAEeZ2PJy96XtTGJryQ2",
+      "title": "Validar identidade e tipo do instalador pendente",
+      "area": "segurança e confiabilidade do atualizador",
+      "next_ideas": [
+        "Adicionar validação de assinatura Authenticode do instalador no Windows antes da execução.",
+        "Persistir um identificador do repositório e da release no estado para diagnóstico de atualizações rejeitadas.",
+        "Adicionar teste de recuperação quando o instalador pendente desaparece entre a validação e o Popen.",
+        "Registrar métricas locais separadas para estado inválido, hash divergente e arquivo simbólico."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T12:36:17"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 85,
+      "task": "EGwaKSyQMvFQBqqoT8gNew",
+      "title": "Revalidar PRTs antes da limpeza de retenção",
+      "area": "confiabilidade da retenção de impressos e testes do servidor",
+      "next_ideas": [
+        "Adicionar uma métrica local para PRTs ignorados por alteração de identidade durante a limpeza.",
+        "Cobrir explicitamente a corrida de substituição em Windows no CI.",
+        "Avaliar uma remoção baseada em descritor ou operação específica do sistema para reduzir ainda mais a janela TOCTOU."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T12:44:55"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 86,
+      "task": "fm5mbgbeFxt3YkxE8RYw9Q",
+      "title": "Validar entradas do backend GPU experimental",
+      "area": "robustez do motor de imagem e cobertura de testes",
+      "next_ideas": [
+        "Adicionar um teste opcional de equivalência GPU/CPU executado apenas quando CUDA estiver disponível.",
+        "Criar benchmark comparativo entre EDT CPU e GPU para máscaras de tamanhos representativos.",
+        "Documentar o contrato do backend GPU experimental e seus requisitos de instalação.",
+        "Adicionar tratamento específico para erros de memória da GPU com mensagem orientando o fallback para CPU."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T12:56:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 87,
+      "task": "9jeYMXouXmdpyNq7DFumhz",
+      "title": "Invalidar descoberta IPv4 durante o encerramento do agente",
+      "area": "confiabilidade do agente PrintExp e ciclo de vida de threads",
+      "next_ideas": [
+        "Adicionar uma métrica local opcional para duração e falhas da descoberta IPv4.",
+        "Permitir cancelamento cooperativo explícito ao provedor de descoberta de interfaces no Windows.",
+        "Adicionar uma regressão específica para duas solicitações de atualização de rede separadas por gerações."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T13:05:17"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 88,
+      "task": "6fYmwbro9SN5BB7uGS4NtK",
+      "title": "Validar origem antes da remoção de fundo",
+      "area": "robustez da biblioteca opcional de remoção de fundo",
+      "next_ideas": [
+        "Adicionar teste opcional para falha de leitura da origem durante o decode.",
+        "Documentar no README opcional o contrato de arquivos regulares e modelos ONNX locais.",
+        "Adicionar limite configurável de dimensão para o resultado da remoção de fundo."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T13:14:37"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 89,
+      "task": "6i3EvRfEtLwdxmtnX7pgcg",
+      "title": "Reparar IDs duplicados na outbox de integrações",
+      "area": "confiabilidade das integrações e recuperação da outbox",
+      "next_ideas": [
+        "Adicionar validação de limites para o tamanho total e a quantidade de itens da outbox antes da leitura.",
+        "Adicionar um diagnóstico no painel para avisos locais presos por destinos que foram removidos da configuração.",
+        "Criar teste de recuperação após falha de energia durante a substituição atômica do arquivo da outbox."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T13:22:54"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 90,
+      "task": "8mxSYxGMz7YrFuEuUkkcnG",
+      "title": "Corrigir geração SVG com iteradores no planejamento de folha",
+      "area": "planejamento de folha e geração de prévias SVG",
+      "next_ideas": [
+        "Adicionar regressão para geração SVG com coleção vazia e margens extremas válidas.",
+        "Avaliar uma API explícita para validar sobreposição antes de exportar layouts editados manualmente.",
+        "Adicionar benchmark determinístico para comparar o custo de prévias SVG em folhas com muitas peças."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T13:37:59"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 91,
+      "task": "3tZsGye6NcUBmhQXq6Emjo",
+      "title": "Evitar restaurar a janela quase fora da tela",
+      "area": "experiência do painel — geometria da janela nativa",
+      "next_ideas": [
+        "Cobrir posições salvas em monitores com coordenadas negativas e diferentes arranjos de telas.",
+        "Testar a recuperação do painel quando a inicialização do WebView2 falha."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T13:50:23"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 92,
+      "task": "GrboyTK84JAUSSAjHeMqLd",
+      "title": "Cobrir falha na inicialização do listener móvel",
+      "area": "Testes e confiabilidade do acesso móvel à rede local",
+      "next_ideas": [
+        "Adicionar testes de descoberta quando enumerar adaptadores falha, verificando o comportamento do fallback por hostname.",
+        "Cobrir a limpeza do listener quando a thread termina inesperadamente depois de iniciar."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T13:59:17"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 93,
+      "task": "EREJ7w294oFU9YxyyJoaij",
+      "title": "Impedir publicação se a imagem mudar durante o RIP",
+      "area": "CLI posicional e integridade da entrada",
+      "next_ideas": [
+        "Adicionar diagnóstico no painel para configurações de destino que deixaram de existir.",
+        "Cobrir cenários de inicialização do painel quando o WebView2 falha.",
+        "Criar benchmark determinístico para prévias SVG em folhas grandes."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T14:07:33"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 94,
+      "task": "KozNavpEm6BMLmEXmD38mj",
+      "title": "Proteger o resumo diário contra dimensões inválidas",
+      "area": "Confiabilidade do resumo de produção e da agregação de medidas",
+      "next_ideas": [
+        "Cobrir valores não finitos em outros campos numéricos históricos, como duração, sem alterar a semântica do CSV.",
+        "Adicionar regressão de integração confirmando que o endpoint do resumo continua respondendo com linhas históricas malformadas."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T14:16:33"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 95,
+      "task": "dpaw9T8p9XmZzFb3V7aErn",
+      "title": "Diagnóstico de pastas configuradas",
+      "area": "Experiência do painel — diagnóstico de destinos",
+      "next_ideas": [
+        "Adicionar teste de interface que verifique os avisos de caminho ausente ao abrir as configurações.",
+        "Avaliar um diagnóstico separado para perfil ICC configurado que deixou de existir.",
+        "Cobrir diferenças de permissão de acesso em pastas de rede sem tentar alterá-las."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T14:25:17"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 96,
+      "task": "2fZAEomsAwHZ9NGhP3hVzM",
+      "title": "Usar o modelo padrão quando a configuração está em branco",
+      "area": "Normalização e confiabilidade das contas de IA",
+      "next_ideas": [
+        "Cobrir a normalização de modelos com espaços nas extremidades, preservando nomes válidos personalizados.",
+        "Adicionar testes que verifiquem que a normalização das contas não altera os campos de outras contas ao editar uma única entrada.",
+        "Avaliar limites de tamanho para rótulos e nomes de modelo na configuração das contas de IA."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T14:34:37"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 97,
+      "task": "aZNuDBsiPAe2dhofer7R6S",
+      "title": "Fallback se a janela WebView2 falhar",
+      "area": "Experiência do painel — recuperação da janela nativa",
+      "next_ideas": [
+        "Adicionar testes para outros erros de inicialização do painel, verificando que não deixam processos auxiliares ativos.",
+        "Avaliar mensagens de diagnóstico mais específicas para falhas de dependências gráficas opcionais.",
+        "Ampliar testes de acessibilidade do painel com navegação por teclado."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T14:43:54"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 98,
+      "result": "erro: git push falhou: To https://github.com/Giblxv/Autorip.git\n ! [rejected]        manus/evolucao -> manus/evolucao (fetch first)\nerror: failed to push some refs to 'https://github.com/Giblxv/Autorip.git'\nhint: Updates were rejected because the remote contains work that you do not\nhint: have locally. Th",
+      "date": "2026-12-11T14:53:30"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 99,
+      "task": "Hwh9VtXbubNawZXjNnAu65",
+      "title": "Fallback para DPI de origem extremo",
+      "area": "Robustez na leitura de metadados de imagens",
+      "next_ideas": [
+        "Adicionar testes de robustez para cabeçalhos TIFF truncados ou inconsistentes, verificando que a falha de decodificação não deixa arquivos PRT parciais."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T15:03:06"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 100,
+      "task": "n3kTiHEkpmgbE3vRhWkVEX",
+      "title": "Diagnóstico de perfil ICC ausente",
+      "area": "Diagnóstico e suporte de perfis ICC",
+      "next_ideas": [
+        "Adicionar testes para perfis ICC configurados que apontem para diretórios em vez de arquivos.",
+        "Exibir no painel um aviso discreto quando o ICC configurado não estiver disponível.",
+        "Adicionar teste de diagnóstico para erros de permissão ao consultar o arquivo do perfil."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T15:12:06"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 101,
+      "task": "4aHJqooonQWuUvK5HPAgE9",
+      "title": "Validar formato CMYK nas curvas de tinta",
+      "area": "Robustez do processamento de curvas de tinta",
+      "next_ideas": [
+        "Avaliar uma validação explícita do canal em apply_values para produzir mensagens mais claras para nomes de canal inválidos.",
+        "Adicionar testes de comportamento das curvas para entradas nos limites e fora do intervalo esperado.",
+        "Revisar os outros pontos de entrada do processamento de cor para garantir contratos dimensionais consistentes."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T15:22:05"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 102,
+      "task": "TgEeAYtWou2kT7pWdA8o7C",
+      "title": "Proteger o cache de raízes do Google Drive",
+      "area": "Concorrência e cache da detecção de pastas do Google Drive",
+      "next_ideas": [
+        "Adicionar teste para expiração normal do cache após o TTL completo.",
+        "Cobrir a limpeza do cache durante uma varredura em andamento.",
+        "Avaliar a descoberta de unidades Google Drive em configurações Windows menos comuns."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T15:31:45"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 103,
+      "task": "3REpAfV7xgB7mn8dD6gbZj",
+      "title": "Cobrir falhas de TIFF malformado no RIP",
+      "area": "Robustez de entrada do RIP e testes de decodificação de imagens",
+      "next_ideas": [
+        "Adicionar testes para regressão de navegação do painel em layouts estreitos de celular.",
+        "Cobrir a recuperação do serviço após falha de leitura de configuração de rede local."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T15:41:03"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 104,
+      "task": "DLdCyG9mF2ZWQ5kCWRPLWn",
+      "title": "Liberar jobs com origem de arquivamento ausente",
+      "area": "Confiabilidade do servidor e recuperação de arquivamento",
+      "next_ideas": [
+        "Cobrir com teste concorrência entre a captura de uma retentativa pendente e sua substituição por uma tentativa mais recente.",
+        "Avaliar como o painel apresenta jobs com recuperação de arquivo encerrada sem que a origem seja localizada.",
+        "Adicionar teste para preservação de mensagens de diagnóstico quando o campo de erro já está próximo do limite de tamanho."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T15:49:01"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 105,
+      "task": "9BBQ3i8NXEZUsFVXgAtWoe",
+      "title": "Limitar linhas PRT excessivamente grandes na estimativa de tinta",
+      "area": "robustez da estimativa de tinta e leitura defensiva de PRT",
+      "next_ideas": [
+        "Adicionar métricas de diagnóstico para diferenciar PRT inválido, truncado e rejeitado por orçamento de memória.",
+        "Avaliar leitura incremental por planos para permitir inspeção segura de formatos PRT muito largos sem aumentar o limite de memória.",
+        "Adicionar testes de concorrência para invalidação do cache de estimativas quando um PRT é substituído durante a leitura."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T15:58:08"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 106,
+      "task": "EBswXytrLUDgT79MPN3EeB",
+      "title": "Sanitização robusta de nomes reservados do Windows",
+      "area": "robustez multiplataforma e integridade de nomes de arquivos",
+      "next_ideas": [
+        "Executar a regressão de nomes reservados também em um runner Windows real.",
+        "Adicionar uma matriz de testes para caminhos Unicode e normalização de nomes em diferentes filesystems.",
+        "Auditar mensagens de erro de operações de arquivo para distinguir incompatibilidade de nome, permissão e volume."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T16:06:46"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 107,
+      "task": "kN3fM6AT2S5iaHj8TBhfnA",
+      "title": "Impedir reutilização de conexão após corpo HTTP incompleto",
+      "area": "robustez e segurança do servidor HTTP",
+      "next_ideas": [
+        "Adicionar um teste de integração com socket real para validar o fechamento após EOF prematuro.",
+        "Verificar no teste de servidor persistente que uma segunda requisição não é processada após corpo incompleto.",
+        "Adicionar uma métrica específica para respostas encerradas por framing HTTP incompleto."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T16:21:07"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 108,
+      "task": "3iWMPBok7yjpsTRkprxgcb",
+      "title": "Propagar falhas de fsync parcial antes do próximo bloco",
+      "area": "robustez da geração de PRT e persistência incremental",
+      "next_ideas": [
+        "Adicionar uma métrica local específica para falhas de fsync durante o RIP.",
+        "Criar uma regressão de ENOSPC em sincronização parcial usando um filesystem temporário real.",
+        "Validar o comportamento de fsync parcial em um runner Windows real.",
+        "Avaliar sincronização explícita do diretório após a publicação final em filesystems com semântica de rename diferenciada."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T16:30:06"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 109,
+      "task": "Pm3fhUoX7bkrpEVEbtX7XS",
+      "title": "Validação determinística do buffer de empacotamento PRT",
+      "area": "robustez da geração e leitura de PRT",
+      "next_ideas": [
+        "Adicionar uma regressão específica para buffers de saída não contíguos usados em diferentes padrões de stride.",
+        "Avaliar benchmarks do caminho pack2 com e sem buffer de saída em folhas grandes.",
+        "Adicionar testes de equivalência byte a byte entre pack2 com dtype uint8 e tipos inteiros menores.",
+        "Documentar formalmente o contrato de shape e dtype de pack2 na documentação técnica do formato PRT."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T16:47:57"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 110,
+      "task": "ScoiJN7LKG7cPNpMwcLHAn",
+      "title": "Detectar alterações de origem durante cópia entre volumes",
+      "area": "robustez multiplataforma e integridade de operações de arquivo",
+      "next_ideas": [
+        "Adicionar uma execução específica em Windows para validar a semântica de st_ctime_ns em NTFS.",
+        "Avaliar uma função compartilhada de identidade de arquivo para reduzir tuplas duplicadas em módulos de arquivamento.",
+        "Adicionar um teste de cópia cross-volume com alteração real de conteúdo durante o fluxo."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T16:55:32"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 111,
+      "task": "mYjj8xehEDbWao3Mk2BUpj",
+      "title": "Reativar observador quando a hot-folder reaparece",
+      "area": "confiabilidade da hot-folder e do observador de filesystem",
+      "next_ideas": [
+        "Adicionar teste específico para compartilhamento de rede que desaparece e retorna.",
+        "Medir e expor o tempo entre a reaparição da hot-folder e a reativação do observer.",
+        "Adicionar uma regressão multiplataforma em runner Windows para falhas de ReadDirectoryChangesW."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T17:09:54"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 112,
+      "task": "WXgCWHAYemqMcm334RKM5y",
+      "title": "Validar payloads da descoberta IPv4 do agente",
+      "area": "confiabilidade do serviço do agente PrintExp e cobertura de testes",
+      "next_ideas": [
+        "Adicionar validação equivalente ao relatório de descoberta IPv4 empacotado pelo agente Windows.",
+        "Medir e registrar separadamente falhas de formato e falhas de enumeração de adaptadores para diagnóstico."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T17:26:16"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 80
-  },
-  "sem_creditos_ate": "2026-12-11T12:00+00:00"
+    "Giblxv/Autorip": 112
+  }
 }
