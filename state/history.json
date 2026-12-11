@@ -1590,9 +1590,24 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/153",
       "date": "2026-12-11T17:26:16"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 113,
+      "task": "hQ5XjnRBrsPKevqrVLBnP9",
+      "title": "Limitar crescimento da outbox offline",
+      "area": "confiabilidade das integrações e persistência offline",
+      "next_ideas": [
+        "Adicionar métrica de idade do aviso mais antigo e quantidade de tentativas por destino, sem expor payloads.",
+        "Avaliar compactação incremental da outbox para reduzir regravações quando houver muitos avisos pendentes."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-11T17:56:29"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 112
-  }
+    "Giblxv/Autorip": 113
+  },
+  "sem_creditos_ate": "2026-12-12T12:00+00:00"
 }
