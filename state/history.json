@@ -2067,10 +2067,340 @@
       "cycle": 146,
       "result": "erro: git push falhou: To https://github.com/Giblxv/Autorip.git\n ! [rejected]        manus/evolucao -> manus/evolucao (fetch first)\nerror: failed to push some refs to 'https://github.com/Giblxv/Autorip.git'\nhint: Updates were rejected because the remote contains work that you do not\nhint: have locally. Th",
       "date": "2026-12-12T17:49:07"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 147,
+      "task": "4yDQAp5pepfBALnSG7MDkR",
+      "title": "Adicionar validação automática dos workflows GitHub Actions",
+      "area": "CI/CD e qualidade dos workflows",
+      "next_ideas": [
+        "Adicionar shellcheck explicitamente ao job para ampliar a análise dos blocos shell.",
+        "Adicionar uma verificação periódica independente das dependências usadas pelos workflows.",
+        "Avaliar pinagem por SHA das actions de terceiros após estabelecer uma política de atualização."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T12:09:52"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 148,
+      "task": "eTFM6XXZEey7uxhc8sVwP4",
+      "title": "Evitar releituras repetidas de PRT inválido",
+      "area": "confiabilidade e desempenho do catálogo de PRTs do painel",
+      "next_ideas": [
+        "Adicionar métricas opcionais do catálogo para distinguir PRT inválido, arquivo ausente e erro temporário de permissão.",
+        "Avaliar uma verificação independente de consistência entre PRTs impressos e seus sidecars de metadados.",
+        "Criar um teste de integração do catálogo durante uma cópia concorrente em filesystem local."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T12:18:28"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 149,
+      "task": "JZRWsWKunASocLXwpcLa5o",
+      "title": "Identidade e acessibilidade no preview SVG",
+      "area": "experiência do painel e acessibilidade do planejador",
+      "next_ideas": [
+        "Adicionar navegação por teclado entre os grupos de peças do preview.",
+        "Expor uma lista textual acessível das peças e suas dimensões ao lado do SVG.",
+        "Adicionar testes de integração do painel verificando a seleção de uma peça pelo data-item-id."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T12:27:04"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 150,
+      "result": "erro: git push falhou: To https://github.com/Giblxv/Autorip.git\n ! [rejected]        manus/evolucao -> manus/evolucao (fetch first)\nerror: failed to push some refs to 'https://github.com/Giblxv/Autorip.git'\nhint: Updates were rejected because the remote contains work that you do not\nhint: have locally. Th",
+      "date": "2026-12-13T12:35:38"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 151,
+      "task": "AaZv6xDsH2vGJq9h5CNHJE",
+      "title": "Rejeitar controles em credenciais",
+      "area": "Validação de configurações e credenciais de integração",
+      "next_ideas": [
+        "Avaliar validação equivalente de controles em URLs e identificadores de listas de integrações.",
+        "Adicionar testes para garantir que respostas de erro de integração nunca incluam credenciais recebidas.",
+        "Revisar os campos de configuração aceitos por integrações para documentar limites de tamanho apropriados."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T12:52:52"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 152,
+      "task": "55yt8iU43t4AUKJPjhHrx9",
+      "title": "Validar datas reais nos relatórios",
+      "area": "Confiabilidade do relatório de produção",
+      "next_ideas": [
+        "Adicionar testes para parâmetros day repetidos na query string, documentando qual valor deve prevalecer.",
+        "Avaliar se os relatórios devem documentar explicitamente o fuso horário usado para definir o dia."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T13:02:29"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 153,
+      "task": "V8uDdSrTAUjfJNgwpkCHyi",
+      "title": "Validar bytes compactados no decoder PRT",
+      "area": "Robustez do codec PRT",
+      "next_ideas": [
+        "Avaliar testes de limites para matrizes vazias e geometria de entrada nas funções públicas do codec.",
+        "Documentar o contrato de valores aceitos por pack2 e unpack2.",
+        "Considerar testes fuzz/property-based para round-trips do codec PRT."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T13:10:24"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 154,
+      "task": "DZByvT2AnFwtjLjqorrSJg",
+      "title": "Validar combinações de opções do CLI",
+      "area": "Experiência e validação da linha de comando",
+      "next_ideas": [
+        "Adicionar testes de contrato para combinações válidas dos modos GUI, hot-folder e posicional.",
+        "Avaliar se a ajuda do CLI deve documentar explicitamente quais opções se aplicam a cada modo."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T13:19:59"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 155,
+      "result": "erro: git push falhou: To https://github.com/Giblxv/Autorip.git\n ! [rejected]        manus/evolucao -> manus/evolucao (fetch first)\nerror: failed to push some refs to 'https://github.com/Giblxv/Autorip.git'\nhint: Updates were rejected because the remote contains work that you do not\nhint: have locally. Th",
+      "date": "2026-12-13T13:28:35"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 156,
+      "task": "Xwd4tQfbFVhL5FCcExn43i",
+      "title": "Proteger a estimativa de tempo da fila",
+      "area": "Confiabilidade do painel — ETA da fila",
+      "next_ideas": [
+        "Avaliar a estabilidade da ETA quando a velocidade do RIP muda significativamente entre trabalhos consecutivos.",
+        "Adicionar testes de contrato para assegurar que o endpoint do painel continue serializando a ETA durante atualizações concorrentes da fila."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T13:38:52"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 157,
+      "task": "QyWZQs85weHbWptHfej6gq",
+      "title": "Manter o agente ativo quando o log em disco falhar",
+      "area": "Confiabilidade do serviço do agente PrintExp",
+      "next_ideas": [
+        "Adicionar um teste para confirmar a recuperação do log em disco após uma falha temporária.",
+        "Verificar o fallback de logging sob restrições de permissão no Windows.",
+        "Avaliar a rotação limitada do arquivo de log do agente para controlar seu crescimento."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T13:47:10"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 158,
+      "task": "4CGUpJngiGFCtVxFEoiDBw",
+      "title": "Acessibilidade nos servidores recentes",
+      "area": "Acessibilidade do cliente Android",
+      "next_ideas": [
+        "Adicionar teste de DOM que verifique o aria-label no botão efetivamente renderizado.",
+        "Revisar os anúncios de estado e mensagens de erro do fluxo de conexão com leitor de tela.",
+        "Validar navegação por teclado e foco visível no cliente móvel em dispositivos compactos."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T13:57:28"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 159,
+      "task": "TbE8Ecn7E3xsxggTRU85FD",
+      "title": "Preservar geometria ao restaurar janela maximizada",
+      "area": "Janela nativa — persistência de tamanho e posição",
+      "next_ideas": [
+        "Adicionar um teste para confirmar que restaurar diretamente de maximizada para normal atualiza o estado maximizado.",
+        "Cobrir eventos repetidos ou fora de ordem de minimização e restauração em diferentes backends da janela.",
+        "Verificar a preservação da geometria ao alternar entre maximizada e normal antes de fechar."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T14:12:30"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 160,
+      "task": "XBC526tEL5875Ywkg8eLvh",
+      "title": "Validar separadores Unicode em hosts HTTP no iOS",
+      "area": "Validação de endereços e segurança de conexão do cliente iOS",
+      "next_ideas": [
+        "Executar flutter test e flutter analyze no workflow macOS de CI para validar o cliente iOS.",
+        "Adicionar testes de navegação WebView para esquemas não HTTP e alterações de origem.",
+        "Revisar a normalização de nomes IDN exibidos no histórico local de servidores."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T14:21:26"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 161,
+      "task": "LMRQtGxL4xEksU2EgJRr2b",
+      "title": "Respeitar timeouts curtos no watcher da hot-folder",
+      "area": "confiabilidade da hot-folder e temporização do watcher",
+      "next_ideas": [
+        "Adicionar uma métrica de latência entre evento de filesystem e início da varredura.",
+        "Cobrir com teste a interrupção cooperativa do loop watch durante um polling longo.",
+        "Avaliar um backoff adaptativo para rajadas muito intensas em volumes de rede."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T14:30:07"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 162,
+      "result": "erro: git push falhou: To https://github.com/Giblxv/Autorip.git\n ! [rejected]        manus/evolucao -> manus/evolucao (fetch first)\nerror: failed to push some refs to 'https://github.com/Giblxv/Autorip.git'\nhint: Updates were rejected because the remote contains work that you do not\nhint: have locally. Th",
+      "date": "2026-12-13T14:38:23"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 163,
+      "task": "EScmbbV3mAjSkiuSpVajJA",
+      "title": "Ignorar registros CSV incompletos no limite de leitura",
+      "area": "integridade e robustez do relatório de produção",
+      "next_ideas": [
+        "Adicionar um teste concorrente de leitura do relatório enquanto outro processo acrescenta uma linha.",
+        "Medir e registrar o número de registros descartados por truncamento durante a exportação.",
+        "Avaliar uma rotina de verificação estrutural periódica para arquivos mensais muito antigos."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T14:47:01"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 164,
+      "task": "naan73QToHr7u2wQ49tAHH",
+      "title": "Cobertura LCOV do cliente Flutter iOS no CI",
+      "area": "cobertura de testes e CI do cliente iOS",
+      "next_ideas": [
+        "Adicionar um limite mínimo de cobertura para o cliente iOS sem bloquear inicialmente a evolução existente.",
+        "Gerar também um relatório HTML navegável a partir do LCOV para inspeção rápida.",
+        "Separar a cobertura de código Dart da cobertura dos testes de navegação WebView.",
+        "Adicionar testes de widget para falhas de carregamento e recuperação do WebView."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T14:55:16"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 165,
+      "task": "JWvYUf8NKgkypYuHDyAMN2",
+      "title": "Mascarar e-mails no diagnóstico",
+      "area": "privacidade e segurança do diagnóstico do servidor",
+      "next_ideas": [
+        "Adicionar mascaramento específico para números de telefone em mensagens de diagnóstico.",
+        "Criar testes de propriedades para garantir que tokens e identificadores pessoais não escapem por novos formatos de log."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T15:08:56"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 166,
+      "task": "Xsnq3qfNfUFzagjDKBJHsm",
+      "title": "Validar histogramas na estimativa de tinta",
+      "area": "robustez do pós-processamento de tinta",
+      "next_ideas": [
+        "Adicionar testes de propriedades para garantir que o consumo estimado nunca diminua quando gotas são acrescentadas.",
+        "Validar limites numéricos de dimensões e preços na entrada de estimate() antes dos cálculos.",
+        "Adicionar diagnóstico estruturado para diferenciar PRT truncado de histogramas internos inconsistentes."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T15:23:59"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 167,
+      "task": "CzTimBNVDioXyudTT8Bd4V",
+      "title": "Serializar acesso multiprocesso ao relatório mensal",
+      "area": "confiabilidade do relatório de produção",
+      "next_ideas": [
+        "Adicionar métricas opcionais de contenção e tempo de espera do lock sem registrar dados pessoais.",
+        "Criar um teste de recuperação quando o processo que mantém o lock termina abruptamente.",
+        "Avaliar rotação ou compactação segura de relatórios mensais muito antigos."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T15:33:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 168,
+      "task": "gmetRDJdwybRJd7QSfjX5V",
+      "title": "Retomar atualização pendente após reinício",
+      "area": "robustez e confiabilidade do atualizador",
+      "next_ideas": [
+        "Adicionar uma limpeza explícita de estados pendentes inválidos ou obsoletos após uma nova consulta.",
+        "Criar um teste de interrupção entre a publicação do instalador e a escrita do estado.",
+        "Medir e registrar opcionalmente o tempo de verificação do SHA-256 de instaladores grandes.",
+        "Avaliar um lock específico para impedir duas instâncias congeladas de prepararem a mesma atualização simultaneamente."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T15:47:45"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 169,
+      "task": "GSKLH92oc5UMLZwqpyEWfp",
+      "title": "Encerramento não bloqueante do servidor HTTP",
+      "area": "confiabilidade do servidor",
+      "next_ideas": [
+        "Adicionar um teste de integração com uma conexão HTTP deliberadamente bloqueada para medir que server_close retorna sem aguardar o cliente.",
+        "Registrar opcionalmente o número de requisições HTTP ativas durante o encerramento, sem incluir caminhos, payloads ou dados pessoais."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T15:56:22"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 170,
+      "task": "ieTVgwsv8gnokuErLhYyz3",
+      "title": "Limpar cache de PRTs inválidos removidos",
+      "area": "Confiabilidade e manutenção do catálogo de impressos",
+      "next_ideas": [
+        "Adicionar métricas locais opcionais para tamanho e taxa de expiração do cache do catálogo.",
+        "Criar um teste de concorrência para exclusão ou substituição de PRT durante uma varredura.",
+        "Avaliar uma política de expiração temporal para entradas de cache que não sejam mais consultadas."
+      ],
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/153",
+      "date": "2026-12-13T16:17:50"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 146
+    "Giblxv/Autorip": 170
   },
-  "sem_creditos_ate": "2026-12-13T12:00+00:00"
+  "sem_creditos_ate": "2026-12-14T12:00+00:00"
 }
