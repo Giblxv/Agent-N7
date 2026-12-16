@@ -502,11 +502,9 @@ def run_continuous(repo_cfg, keys, token, cfg, state, save_state, gh_api, client
         log(f"Ciclo {cycle}/{total_label(total)} terminou: {rec['result']}")
         fails_in_row = 0 if rec["result"] == "commit" else fails_in_row + 1
         if fails_in_row >= int(cfg.get("max_failures_in_row", 5)):
-            minutes = int(cfg.get("pause_after_failures_minutes", 120))
-            until = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=minutes)
-            state["sem_creditos_ate"] = until.isoformat(timespec="minutes")
-            save_state(state)
-            log(f"Muitas falhas seguidas; pausando por {minutes} min para não desperdiçar créditos.")
+            # Sem pausa longa: a pausa até a renovação só acontece quando TODAS as chaves
+            # ficam sem créditos. Aqui a execução só termina e a próxima recomeça em minutos.
+            log(f"{fails_in_row} falhas seguidas; encerrando esta execução. A próxima recomeça em seguida.")
             break
     if total and counters.get(repo, 0) >= total:
         log(f"{repo}: meta de {total} ciclos concluída!")
