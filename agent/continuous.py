@@ -261,12 +261,27 @@ def recent_activity(repo, token, workdir, base, branch, gh_api):
             "\n".join(lines) + "\n")
 
 
-def push(repo, token, branch, workdir, force=False):
+def push(repo, token, branch, workdir, force=False, attempts=3):
+    """Envia o branch. Se outra pessoa ou IA tiver enviado commits nele enquanto o ciclo
+    rodava, traz esses commits (merge) e tenta de novo, em vez de perder o ciclo."""
     url = f"https://x-access-token:{token}@github.com/{repo}.git"
     args = ["push", "--quiet"] + (["--force"] if force else []) + [url, f"{branch}:{branch}"]
-    r = git(args, cwd=workdir, check=False)
-    if r.returncode != 0:
-        raise RuntimeError("git push falhou: " + r.stderr.replace(token, "***")[:400])
+    for attempt in range(attempts):
+        r = git(args, cwd=workdir, check=False)
+        if r.returncode == 0:
+            return
+        err = r.stderr.replace(token, "***")
+        rejected = any(w in err for w in ("fetch first", "non-fast-forward", "rejected"))
+        if force or not rejected or attempt == attempts - 1:
+            raise RuntimeError("git push falhou: " + err[:400])
+        log(f"O branch {branch} recebeu commits de outra pessoa/IA; trazendo e tentando de novo.")
+        f = git(["fetch", "--quiet", url, branch], cwd=workdir, check=False)
+        m = git(["merge", "--no-edit", "-m", f"Atualiza com o {branch} remoto", "FETCH_HEAD"],
+                cwd=workdir, check=False) if f.returncode == 0 else f
+        if m.returncode != 0:
+            git(["merge", "--abort"], cwd=workdir, check=False)
+            raise RuntimeError("git push falhou (conflito com commits novos no branch): "
+                               + (m.stderr or m.stdout).replace(token, "***")[:300])
 
 
 def ensure_pr(repo, token, branch, base, pr, cfg, total, gh_api):
