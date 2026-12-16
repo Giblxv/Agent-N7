@@ -312,12 +312,12 @@ def main():
     per_key = int(cfg.get("tasks_per_key_per_day", 5))
     state = load_state()
 
-    # Pausa: todas as chaves sem créditos (espera a renovação) ou muitas falhas seguidas.
+    # Pausa: só quando todas as chaves ficaram sem créditos (espera a renovação das 9h de Brasília).
     pause = state.get("sem_creditos_ate")
     if pause and not DRY_RUN:
         until = dt.datetime.fromisoformat(pause)
         if dt.datetime.now(dt.timezone.utc) < until:
-            log(f"Pausado até {until:%d/%m %H:%M} UTC (sem créditos ou falhas seguidas). Nada a fazer agora.")
+            log(f"Pausado até {until:%d/%m %H:%M} UTC (todas as chaves sem créditos). Nada a fazer agora.")
             return
         state.pop("sem_creditos_ate", None)
 

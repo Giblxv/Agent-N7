@@ -84,7 +84,7 @@ jobs:
 
   # O agendamento do GitHub (schedule) tem falhado neste repositório. Este job garante a
   # continuidade: espera até a próxima janela de trabalho (créditos renovados ou fim da pausa,
-  # no mínimo 15 minutos) e dispara a próxima execução. Assim o agente roda sem parar.
+  # no mínimo 2 minutos) e dispara a próxima execução. Assim o agente roda sem parar.
   proxima:
     needs: run
     if: ${{ always() && inputs.diagnostico != true && inputs.dry_run != true }}
@@ -116,8 +116,8 @@ jobs:
               if fim.tzinfo is None:
                   fim = fim.replace(tzinfo=dt.timezone.utc)
               segundos = (fim - dt.datetime.now(dt.timezone.utc)).total_seconds() + 60
-          # entre 15 min e 5h30 (limite de um job); se faltar mais, a próxima execução espera de novo
-          print(int(min(max(segundos, 15 * 60), 330 * 60)))
+          # entre 2 min e 5h30 (limite de um job); se faltar mais, a próxima execução espera de novo
+          print(int(min(max(segundos, 2 * 60), 330 * 60)))
           PY
           )
           if [ "$espera" -lt 0 ]; then

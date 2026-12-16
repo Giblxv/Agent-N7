@@ -56,7 +56,7 @@ Vá em **Actions → Agente N7 (Manus) → Run workflow**.
 - Com **dry_run** marcado, ele só mostra o prompt e não gasta créditos.
 - Sem dry_run, faz o trabalho de verdade.
 
-Depois disso, ele roda sozinho **a cada 15 minutos, sem data para parar**. Cada execução trabalha até os créditos acabarem. Quando todas as chaves ficam sem créditos, as execuções seguintes terminam na hora até a Manus renovar os créditos às 9h de Brasília (`credits_reset_hour_utc`: 12). Depois de 5 falhas seguidas, ele pausa por 2 horas (`pause_after_failures_minutes`) para não desperdiçar créditos. Para mudar o horário, edite o `cron` em `.github/workflows/agent.yml`.
+Depois disso, ele roda sozinho **a cada 15 minutos, sem data para parar**. Cada execução trabalha até os créditos acabarem. Quando todas as chaves ficam sem créditos, as execuções seguintes terminam na hora até a Manus renovar os créditos às 9h de Brasília (`credits_reset_hour_utc`: 12). O agente usa uma chave até ela ficar sem créditos e então passa para a próxima. Só entra em pausa quando **todas** as chaves ficam sem créditos, e volta às 9h de Brasília. Depois de 5 falhas seguidas (`max_failures_in_row`), a execução termina e a próxima recomeça em cerca de 2 minutos, sem pausa longa. Para mudar o horário, edite o `cron` em `.github/workflows/agent.yml`.
 
 ## Modo contínuo (ciclos de 15 passos, um atrás do outro)
 
