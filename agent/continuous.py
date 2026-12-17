@@ -395,11 +395,15 @@ def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False)
 
         task_id, _ = client.create_task(prompt, attachments)
         log(f"Ciclo {cycle}/{total_label(total)}: tarefa Manus {task_id}")
+        used = getattr(client, "skills_used", None)
+        log(f"  skills: {', '.join(used)}" if used else "  skills: nenhuma (só as padrão da conta)")
         task = client.wait(task_id, timeout_s=int(cfg.get("task_timeout_minutes", 90)) * 60)
         meta, patch = parse_cycle(task)
         rec = {"repo": repo, "cycle": cycle, "task": task_id,
                "title": str(meta.get("title", ""))[:150], "area": meta.get("area", ""),
                "next_ideas": [str(i)[:200] for i in (meta.get("next_ideas") or [])][:5]}
+        if used:
+            rec["skills"] = list(used)
 
         if (not patch or not patch.strip()) and isinstance(meta.get("files"), list) and meta["files"]:
             if _files_to_patch(meta["files"], work):

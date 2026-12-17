@@ -94,6 +94,32 @@ Com `cycles_total` em 0, os ciclos não têm fim. Para parar depois de um númer
 
 **Testes:** por padrão, os testes são rodados pela própria Manus e pelo CI do repositório no PR. Usar `test_command` no modo contínuo roda o código gerado no runner do GitHub Actions, que também tem as suas chaves. Só ative se confiar no resultado.
 
+## Skills (habilidades extras da Manus)
+
+A Manus aceita skills no formato `SKILL.md`. Elas ensinam métodos de trabalho, como implementar em passos pequenos e testados, depurar ou desenhar APIs. O agente manda as skills do bloco `skills` do `config.json` em cada ciclo:
+
+- `force`: a Manus é obrigada a usar (hoje `incremental-implementation` e `test-driven-development`);
+- `enable`: ficam disponíveis e a Manus escolhe conforme a área do ciclo.
+
+As skills precisam estar importadas na conta de **cada** chave. No site da Manus: **Skills → + Add → Import from GitHub**, colando a URL da pasta da skill. Por exemplo:
+
+- `https://github.com/addyosmani/agent-skills/tree/main/skills/incremental-implementation`
+- `https://github.com/addyosmani/agent-skills/tree/main/skills/test-driven-development`
+- `https://github.com/addyosmani/agent-skills/tree/main/skills/debugging-and-error-recovery`
+- `https://github.com/addyosmani/agent-skills/tree/main/skills/code-review-and-quality`
+- `https://github.com/addyosmani/agent-skills/tree/main/skills/code-simplification`
+- `https://github.com/addyosmani/agent-skills/tree/main/skills/api-and-interface-design`
+- `https://github.com/addyosmani/agent-skills/tree/main/skills/frontend-ui-engineering`
+- `https://github.com/addyosmani/agent-skills/tree/main/skills/security-and-hardening`
+- `https://github.com/addyosmani/agent-skills/tree/main/skills/performance-optimization`
+- `https://github.com/addyosmani/agent-skills/tree/main/skills/documentation-and-adrs`
+- `https://github.com/anthropics/skills/tree/main/skills/frontend-design`
+- `https://github.com/obra/superpowers/tree/main/skills/systematic-debugging`
+
+O agente procura as skills pelo nome em cada conta (`skill.list`). Skills que a conta não tem são ignoradas, então nada quebra antes da importação. Se a Manus recusar a tarefa por causa das skills, o agente tenta de novo sem elas. O log de cada ciclo mostra a linha `skills: ...`, e o histórico guarda quais foram usadas.
+
+Para conferir sem gastar créditos, rode o workflow com **diagnostico** marcado: o log lista as skills de cada chave e avisa quais das configuradas não foram encontradas.
+
 ## Rodar no seu computador
 
 ```bash

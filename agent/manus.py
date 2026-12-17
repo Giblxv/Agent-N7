@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -33,11 +34,17 @@ class ManusClient:
     - task.listMessages traz a conversa: respostas da Manus e arquivos gerados.
     """
 
-    def __init__(self, api_key, agent_profile=None, min_credits=None):
+    def __init__(self, api_key, agent_profile=None, min_credits=None,
+                 force_skills=None, enable_skills=None):
         self.api_key = api_key
         self.agent_profile = agent_profile or os.environ.get("MANUS_AGENT_PROFILE", "lite")
         self.min_credits = int(min_credits if min_credits is not None
                                else os.environ.get("MANUS_MIN_CREDITS", "30"))
+        # Skills pelo nome (ou ID), como aparecem na conta da Manus desta chave.
+        self.force_names = _names(force_skills, "MANUS_SKILLS_FORCE")
+        self.enable_names = _names(enable_skills, "MANUS_SKILLS_ENABLE")
+        self._skills = None  # cache de skill.list
+        self.skills_used = []  # nomes das skills mandadas na última tarefa
 
     def _request(self, method, path, payload=None, params=None):
         url = BASE_URL + path
@@ -74,13 +81,67 @@ class ManusClient:
         total = res.get("total_credits")
         return total if isinstance(total, int) else None
 
+    def list_skills(self):
+        """Skills da conta desta chave (skill.list), cada uma como dict. Só leitura."""
+        skills, cursor = [], None
+        for _ in range(20):
+            params = {"limit": 100}
+            if cursor:
+                params["cursor"] = cursor
+            res = self._request("GET", "/v2/skill.list", params=params)
+            items = next((res[k] for k in ("skills", "data", "items", "results")
+                          if isinstance(res.get(k), list)), None)
+            if items is None:
+                items = next((v for v in res.values() if isinstance(v, list)), [])
+            skills += [i for i in items if isinstance(i, dict)]
+            cursor = res.get("next_cursor")
+            if not res.get("has_more") or not cursor:
+                break
+        return skills
+
+    def resolve_skills(self):
+        """Converte os nomes configurados em IDs desta conta: (force_ids, enable_ids, nomes).
+
+        Skills que a conta não tem são ignoradas; se skill.list falhar, segue sem skills."""
+        if not (self.force_names or self.enable_names):
+            return [], [], []
+        if self._skills is None:
+            try:
+                self._skills = self.list_skills()
+            except ManusError as e:
+                print(f"[skills] não consegui listar as skills desta chave: {e}", flush=True)
+                self._skills = []
+        index = {}
+        for sk in self._skills:
+            sid = next((str(sk[k]) for k in ("id", "skill_id", "uid") if sk.get(k)), None)
+            if not sid:
+                continue
+            index[_norm(sid)] = (sid, sid)
+            for k in ("name", "title", "slug", "display_name"):
+                if sk.get(k):
+                    index.setdefault(_norm(sk[k]), (sid, str(sk[k])))
+        force, enable, used = [], [], []
+        for names, out in ((self.force_names, force), (self.enable_names, enable)):
+            for n in names:
+                hit = index.get(_norm(n))
+                if hit and hit[0] not in force + enable:
+                    out.append(hit[0])
+                    used.append(hit[1])
+        return force, enable, used
+
     def create_task(self, prompt, attachments=None):
         credits = self.available_credits()
         if credits is not None and credits < self.min_credits:
             raise CreditsExhausted(f"saldo de {credits} créditos (mínimo {self.min_credits})")
         content = [{"type": "text", "text": prompt}] + list(attachments or [])
+        force, enable, self.skills_used = self.resolve_skills()
+        message = {"content": content}
+        if force:
+            message["force_skills"] = force
+        if enable:
+            message["enable_skills"] = enable
         payload = {
-            "message": {"content": content},
+            "message": message,
             "agent_profile": self.agent_profile,
             "interactive_mode": False,
             "hide_in_task_list": False,
@@ -90,8 +151,20 @@ class ManusClient:
         except CreditsExhausted:
             raise
         except ManusError as e:
-            # Chave inválida, bloqueada ou com limite: nada foi gasto, tenta a próxima chave.
-            raise CreditsExhausted(f"chave recusada ao criar tarefa: {e}")
+            if force or enable:
+                # Se a Manus recusar as skills, tenta de novo sem elas antes de trocar de chave.
+                print(f"[skills] tarefa recusada com skills ({e}); tentando sem skills", flush=True)
+                payload["message"] = {"content": content}
+                self.skills_used = []
+                try:
+                    res = self._request("POST", "/v2/task.create", payload)
+                except CreditsExhausted:
+                    raise
+                except ManusError as e2:
+                    raise CreditsExhausted(f"chave recusada ao criar tarefa: {e2}")
+            else:
+                # Chave inválida, bloqueada ou com limite: nada foi gasto, tenta a próxima chave.
+                raise CreditsExhausted(f"chave recusada ao criar tarefa: {e}")
         task_id = res.get("task_id")
         if not task_id:
             raise ManusError(f"Resposta inesperada ao criar tarefa: {res}")
@@ -145,6 +218,18 @@ class ManusClient:
                 stopped_at = None
             time.sleep(poll_s)
         raise ManusError(f"Tempo esgotado esperando a tarefa {task_id}")
+
+
+def _norm(name):
+    return re.sub(r"[^a-z0-9]", "", str(name).lower())
+
+
+def _names(value, env_var):
+    if value is None:
+        value = os.environ.get(env_var, "")
+    if isinstance(value, str):
+        value = re.split(r"[,;\n]+", value)
+    return [v.strip() for v in value if v and v.strip()]
 
 
 def file_attachment(filename, raw_bytes, mime="text/plain"):

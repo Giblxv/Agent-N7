@@ -27,5 +27,23 @@
   "draft_prs": true,
   "credits_reset_hour_utc": 12,
   "agent_profile": "lite",
-  "min_credits_per_task": 30
+  "min_credits_per_task": 30,
+  "skills": {
+    "force": [
+      "incremental-implementation",
+      "test-driven-development"
+    ],
+    "enable": [
+      "debugging-and-error-recovery",
+      "code-review-and-quality",
+      "code-simplification",
+      "api-and-interface-design",
+      "frontend-ui-engineering",
+      "frontend-design",
+      "security-and-hardening",
+      "performance-optimization",
+      "documentation-and-adrs",
+      "systematic-debugging"
+    ]
+  }
 }

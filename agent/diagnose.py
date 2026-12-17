@@ -10,8 +10,8 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from manus import AUTH_HEADER, BASE_URL, describe, extract_outputs  # noqa: E402
-from run import STATE_PATH, load_keys  # noqa: E402
+from manus import AUTH_HEADER, BASE_URL, ManusClient, ManusError, describe, extract_outputs  # noqa: E402
+from run import CONFIG_PATH, STATE_PATH, load_keys  # noqa: E402
 
 
 def raw_get(key, path, header=AUTH_HEADER, base=BASE_URL):
@@ -74,6 +74,32 @@ def probe_v2(keys, tasks):
                     break
 
 
+def skills_report(keys, cfg):
+    """Mostra as skills de cada chave e quais das configuradas serão usadas (só leitura)."""
+    sk = cfg.get("skills") or {}
+    print("=== SKILLS POR CHAVE ===")
+    for i, key in enumerate(keys, 1):
+        client = ManusClient(key, force_skills=sk.get("force", []), enable_skills=sk.get("enable", []))
+        try:
+            skills = client.list_skills()
+        except ManusError as e:
+            print(f"Chave #{i}: skill.list falhou: {e}")
+            continue
+        names = [str(s.get("name") or s.get("title") or s.get("id")) for s in skills]
+        print(f"Chave #{i}: {len(skills)} skills na conta: {', '.join(names) or '(nenhuma)'}")
+        if skills:
+            print("  formato:", json.dumps(shorten(skills[0], 120), ensure_ascii=False)[:1500])
+        client._skills = skills
+        force, enable, used = client.resolve_skills()
+        wanted = sk.get("force", []) + sk.get("enable", [])
+        print(f"  usadas nos ciclos: {', '.join(used) or '(nenhuma)'}"
+              f" | forçadas: {len(force)} | disponíveis: {len(enable)}")
+        missing = [n for n in wanted if n.lower() not in {u.lower() for u in used}]
+        if missing:
+            print(f"  configuradas mas não encontradas nesta conta: {', '.join(missing)}")
+    print()
+
+
 def preview(body):
     try:
         data = json.loads(body)
@@ -91,6 +117,9 @@ def preview(body):
 
 def main():
     keys = load_keys()
+    cfg = json.loads(CONFIG_PATH.read_text())
+    if keys:
+        skills_report(keys, cfg)
     state = json.loads(STATE_PATH.read_text()) if STATE_PATH.exists() else {"runs": []}
     tasks = [r["task"] for r in state.get("runs", []) if r.get("task")][-2:]
     if not keys or not tasks:
