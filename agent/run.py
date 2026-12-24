@@ -320,8 +320,15 @@ def main():
     if pause and not DRY_RUN:
         until = dt.datetime.fromisoformat(pause)
         if dt.datetime.now(dt.timezone.utc) < until:
-            log(f"Pausado até {until:%d/%m %H:%M} UTC (todas as chaves sem créditos). Nada a fazer agora.")
-            return
+            # Consulta o saldo (não gasta créditos): se alguma chave recebeu créditos antes
+            # do horário previsto (renovação em outro horário, compra, virada do mês), volta já.
+            saldos = [ManusClient(k).available_credits() for k in keys]
+            minimo = int(os.environ.get("MANUS_MIN_CREDITS", "30"))
+            log("Saldos: " + ", ".join(f"#{i} {'?' if c is None else c}" for i, c in enumerate(saldos, 1)))
+            if not any(c is not None and c >= minimo for c in saldos):
+                log(f"Pausado até {until:%d/%m %H:%M} UTC (todas as chaves sem créditos). Nada a fazer agora.")
+                return
+            log("Uma chave recebeu créditos antes do previsto; saindo da pausa.")
         state.pop("sem_creditos_ate", None)
 
     # Repositórios em modo contínuo: ciclos sem pausa até acabar o crédito.

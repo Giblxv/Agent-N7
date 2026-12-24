@@ -194,6 +194,36 @@ def run_tests(cmd, cwd):
 
 # ---------------------------------------------------------------- Branch e PR
 
+class BranchConflict(Exception):
+    """O branch de trabalho entra em conflito com a base; é preciso um branch novo."""
+
+    def __init__(self, pr):
+        super().__init__("conflito com a base")
+        self.pr = pr
+
+
+def active_branch(repo_cfg, state):
+    """Branch de trabalho atual: o do config, ou o que o agente criou depois de um conflito."""
+    return (state.get("work_branches") or {}).get(repo_cfg["repo"]) or repo_cfg.get("work_branch", "manus/evolucao")
+
+
+def renew_branch(repo_cfg, state, old_pr, token, gh_api, old_branch):
+    """Escolhe um nome de branch novo e avisa no PR antigo."""
+    root = repo_cfg.get("work_branch", "manus/evolucao")
+    new = f"{root}-{dt.datetime.now(dt.timezone.utc):%Y%m%d-%H%M}"
+    state.setdefault("work_branches", {})[repo_cfg["repo"]] = new
+    try:
+        gh_api("POST", f"/repos/{repo_cfg['repo']}/issues/{old_pr['number']}/comments", token, {
+            "body": (f"Este branch entrou em conflito com a base, provavelmente porque o trabalho dele "
+                     f"já entrou por outro PR. Os próximos ciclos continuam no branch `{new}`, "
+                     f"a partir da base atual. Se tudo daqui já estiver na base, pode fechar este PR.\n\n"
+                     "---\n_Gerado automaticamente pelo Agente N7._")})
+    except Exception as e:  # noqa: BLE001
+        log(f"Aviso: não consegui comentar no PR #{old_pr.get('number')}: {e}")
+    log(f"Branch {old_branch} em conflito com a base; os ciclos seguem em {new}.")
+    return new
+
+
 def prepare_branch(repo, token, workdir, base, branch, gh_api):
     url = f"https://x-access-token:{token}@github.com/{repo}.git"
     git(["clone", "--quiet", "--depth", "50", "--no-single-branch", url, str(workdir)], cwd=None)
@@ -206,8 +236,12 @@ def prepare_branch(repo, token, workdir, base, branch, gh_api):
     remote_has = git(["rev-parse", "--verify", f"origin/{branch}"], cwd=workdir, check=False).returncode == 0
     if remote_has and prs:
         git(["checkout", "-B", branch, f"origin/{branch}"], cwd=workdir)
-        sync_with_base(workdir, base, branch)
-        return prs[0]
+        if sync_with_base(workdir, base, branch):
+            return prs[0]
+        # O branch não combina mais com a base (por exemplo, o trabalho dele já entrou na base
+        # por outro PR). Ciclos em cima dele só aumentariam o conflito: recomeça num branch
+        # novo a partir da base e deixa o PR antigo como está, para o dono decidir.
+        raise BranchConflict(prs[0])
     # Sem PR aberto: o anterior foi aceito (merge) ou recusado. Recomeça a partir da base.
     git(["checkout", "-B", branch, f"origin/{base}"], cwd=workdir)
     if remote_has:
@@ -223,7 +257,7 @@ def sync_with_base(workdir, base, branch):
             cwd=workdir, check=False)
     if r.returncode != 0:
         git(["merge", "--abort"], cwd=workdir, check=False)
-        log(f"Aviso: conflito ao trazer a {base} para {branch}; este ciclo segue sobre o branch atual.")
+        log(f"Aviso: conflito ao trazer a {base} para {branch}.")
         return False
     return True
 
@@ -350,11 +384,23 @@ def revert_protected(workdir, prefixes):
     return reverted
 
 
+def _credits_used(task):
+    """Créditos gastos pela tarefa (campo credit_usage do task.detail), se vier um número."""
+    cu = task.get("credit_usage")
+    if isinstance(cu, (int, float)):
+        return cu
+    if isinstance(cu, dict):
+        for k in ("total", "total_credits", "credits", "used", "amount"):
+            if isinstance(cu.get(k), (int, float)):
+                return cu[k]
+    return None
+
+
 def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False):
     repo = repo_cfg["repo"]
     total = int(repo_cfg.get("cycles_total", 0))  # 0 = sem limite
     steps = int(repo_cfg.get("steps_per_cycle", cfg.get("steps_per_cycle", 15)))
-    branch = repo_cfg.get("work_branch", "manus/evolucao")
+    branch = active_branch(repo_cfg, state)
     test_cmd = repo_cfg.get("test_command", "")
     protected = list(repo_cfg.get("protected_paths", []))
 
@@ -364,7 +410,16 @@ def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False)
 
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp) / "repo"
-        pr = prepare_branch(repo, token, work, base, branch, gh_api)
+        try:
+            pr = prepare_branch(repo, token, work, base, branch, gh_api)
+        except BranchConflict as bc:
+            if dry_run:
+                log(f"[DRY_RUN] {branch} em conflito com a {base}; criaria um branch novo.")
+                pr = bc.pr
+            else:
+                branch = renew_branch(repo_cfg, state, bc.pr, token, gh_api, branch)
+                git(["checkout", "-B", branch, f"origin/{base}"], cwd=work)
+                pr = None
         # O branch precisa existir no GitHub para a Manus clonar o estado atual.
         if not dry_run:
             push(repo, token, branch, work)
@@ -404,6 +459,10 @@ def run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run=False)
                "next_ideas": [str(i)[:200] for i in (meta.get("next_ideas") or [])][:5]}
         if used:
             rec["skills"] = list(used)
+        gasto = _credits_used(task)
+        if gasto is not None:
+            rec["credits"] = gasto
+            log(f"  créditos gastos: {gasto}")
 
         if (not patch or not patch.strip()) and isinstance(meta.get("files"), list) and meta["files"]:
             if _files_to_patch(meta["files"], work):
@@ -484,9 +543,18 @@ def run_continuous(repo_cfg, keys, token, cfg, state, save_state, gh_api, client
             log("Tempo máximo desta execução atingido. Continua na próxima.")
             break
         cycle = counters.get(repo, 0) + 1
+        client = client_cls(keys[ki])
+        if not dry_run and hasattr(client, "available_credits"):
+            # Confere o saldo antes de clonar o repositório: chave vazia é pulada em 1 segundo.
+            saldo = client.available_credits()
+            minimo = getattr(client, "min_credits", 0)
+            if saldo is not None and saldo < minimo:
+                log(f"Chave #{ki + 1} sem créditos: saldo de {saldo} (mínimo {minimo})")
+                ki += 1
+                continue
         log(f"Ciclo {cycle}/{total_label(total)} usando a chave #{ki + 1} de {len(keys)}")
         try:
-            rec = run_cycle(repo_cfg, client_cls(keys[ki]), token, cfg, state, cycle, gh_api, dry_run)
+            rec = run_cycle(repo_cfg, client, token, cfg, state, cycle, gh_api, dry_run)
         except CreditsExhausted as e:
             log(f"Chave #{ki + 1} sem créditos: {e}")
             ki += 1
