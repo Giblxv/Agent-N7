@@ -290,6 +290,13 @@ def load_keys():
                 keys.append(k)
     return keys
 
+
+def limit_keys(keys, cfg):
+    """Usa só as primeiras `max_keys` chaves (0 ou ausente = todas)."""
+    limite = int(cfg.get("max_keys") or 0)
+    return keys[:limite] if limite > 0 else keys
+
+
 def main():
     cfg = json.loads(CONFIG_PATH.read_text())
     os.environ.setdefault("MANUS_AGENT_PROFILE", str(cfg.get("agent_profile", "lite")))
@@ -300,8 +307,8 @@ def main():
     if cfg.get("pausado") and not DRY_RUN:
         log('O agente está pausado ("pausado": true no config.json). Nada a fazer.')
         return
-    keys = load_keys()
-    log(f"{len(keys)} chave(s) da Manus carregada(s).")
+    keys = limit_keys(load_keys(), cfg)
+    log(f"{len(keys)} chave(s) da Manus em uso.")
     gh_token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if not keys and not DRY_RUN:
         sys.exit("Nenhuma chave da Manus: defina MANUS_API_KEYS ou MANUS_API_KEY_1, MANUS_API_KEY_2, ...")

@@ -1,5 +1,6 @@
 {
   "pausado": false,
+  "max_keys": 1,
   "repos": [
     {
       "repo": "Giblxv/Autorip",
