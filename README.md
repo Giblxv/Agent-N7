@@ -153,4 +153,4 @@ O histórico de tarefas fica em `state/history.json`. O agente usa esse históri
 ## Observações
 - **Créditos:** a Manus libera 300 créditos grátis todo dia às 9h. O agente roda a cada 15 minutos e vai fazendo tarefas até os créditos acabarem. Uma tarefa costuma gastar algumas dezenas de créditos, mais em repositórios grandes. Para gastar menos por tarefa, diminua `max_context_bytes`. Confira no painel da Manus se as chamadas pela API usam esses créditos diários.
 - **Segurança:** os testes rodam o código gerado sem as chaves no ambiente, e caminhos fora do repositório são ignorados. Mesmo assim, revise todo PR antes do merge.
-- **Várias contas:** use mais de uma conta só se os termos de uso da Manus permitirem.
+- **Uma conta só:** o `max_keys` do `config.json` limita quantas chaves o agente usa, na ordem dos segredos. Hoje é `1`: ele usa só a primeira chave e ignora as outras. A conta grátis tem um teto de 1.500 créditos diários por mês, que zera no dia 1, e a Manus recomenda não manter várias contas.
