@@ -4,7 +4,8 @@ import datetime as dt
 import sys
 
 import history
-from settings import load_config
+from registro import log
+from settings import ConfigError, load_config
 
 MINIMO = 2 * 60
 MAXIMO = 330 * 60  # limite de um job; se faltar mais, a próxima execução espera de novo
@@ -24,5 +25,9 @@ def seconds_to_wait():
 if __name__ == "__main__":
     # O workflow lê a saída como número: qualquer aviso vai para o log de erros.
     with contextlib.redirect_stdout(sys.stderr):
-        seconds = seconds_to_wait()
+        try:
+            seconds = seconds_to_wait()
+        except ConfigError as e:
+            log(f"Arrume o config.json: {e}")
+            seconds = MAXIMO  # nada anda até o dono arrumar; o agendamento confere de novo antes disso
     print(seconds)

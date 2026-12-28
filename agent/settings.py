@@ -1,8 +1,11 @@
 """Configuração do agente: config.json, variáveis de ambiente e chaves da Manus."""
+import difflib
 import json
 import os
 import re
 from pathlib import Path
+
+from registro import log
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = Path(os.environ.get("AGENT_CONFIG", ROOT / "config.json"))
@@ -20,11 +23,76 @@ DEFAULTS = {
     "work_branch": "manus/evolucao",
     "avoid_last_areas": 3,
     "skip_pr_if_tests_fail": True,
+    "second_chance": True,  # pede a correção na mesma tarefa quando a entrega não serve
 }
 
 
+# O que cada opção aceita. Só entram as que um valor errado derrubaria no meio do trabalho.
+NUMBERS = {"max_files_per_task", "max_context_bytes", "max_file_bytes", "task_timeout_minutes", "cycles_total",
+           "steps_per_cycle", "avoid_last_areas", "max_run_minutes", "max_failures_in_row", "max_keys", "max_files",
+           "tasks_per_key_per_day", "credits_reset_hour_utc", "min_credits_per_task", "max_cycles_per_run"}
+TEXTS = {"focus", "default_focus", "test_command", "base_branch", "work_branch", "repo", "mode", "agent_profile"}
+FLAGS = {"pausado", "draft_prs", "skip_pr_if_tests_fail", "second_chance"}
+OTHERS = {"repos", "skills", "protected_paths"}
+
+
+class ConfigError(Exception):
+    """O config.json pede algo que não dá para fazer. A mensagem é para o dono ler."""
+
+
 def load_config():
-    return json.loads(CONFIG_PATH.read_text())
+    """Lê e confere o config.json. ConfigError diz, em português, o que arrumar."""
+    try:
+        cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ConfigError(f"não encontrei o arquivo {CONFIG_PATH.name}.") from None
+    except ValueError as e:
+        line = getattr(e, "lineno", "?")
+        raise ConfigError(f"o {CONFIG_PATH.name} não é um JSON válido (linha {line}). Os erros mais comuns são "
+                          "vírgula sobrando ou faltando e aspas sem fechar.") from None
+    if not isinstance(cfg, dict):
+        raise ConfigError(f"o {CONFIG_PATH.name} precisa começar com {{ e terminar com }}.")
+    if not isinstance(cfg.get("repos"), list):
+        raise ConfigError('falta a lista "repos", com os repositórios no formato "dono/nome".')
+    _check(cfg, "")
+    for repo in cfg["repos"]:
+        name = repo.get("repo") if isinstance(repo, dict) else repo
+        if not isinstance(name, str) or not re.fullmatch(r"[\w.-]+/[\w.-]+", name):
+            raise ConfigError(f'repositório inválido em "repos": {name!r}. Use "dono/nome".')
+        if isinstance(repo, dict):
+            _check(repo, f"{name}: ")
+    return cfg
+
+
+def _check(options, where):
+    for key, value in options.items():
+        number = isinstance(value, (int, float)) and not isinstance(value, bool)
+        if key in NUMBERS and (not number or value < 0):
+            raise ConfigError(f'{where}"{key}" precisa ser um número, sem aspas. Está {value!r}.')
+        if key in TEXTS and not isinstance(value, str):
+            raise ConfigError(f'{where}"{key}" precisa ser um texto entre aspas. Está {value!r}.')
+        if key in FLAGS and not isinstance(value, bool):
+            raise ConfigError(f'{where}"{key}" precisa ser true ou false, sem aspas. Está {value!r}.')
+        if key == "protected_paths" and not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
+            raise ConfigError(f'{where}"protected_paths" precisa ser uma lista de caminhos entre aspas.')
+        known = NUMBERS | TEXTS | FLAGS | OTHERS
+        if key not in known:
+            close = difflib.get_close_matches(key, known, 1)
+            log(f'Aviso: {where}a opção "{key}" do config.json não existe e foi ignorada.'
+                + (f' Você quis dizer "{close[0]}"?' if close else ""))
+
+
+def run_overrides(cfg):
+    """O que foi digitado no Run workflow vale só para esta execução, por cima do config.json."""
+    focus = os.environ.get("AGENT_FOCUS", "").strip()
+    cycles = os.environ.get("AGENT_MAX_CYCLES", "").strip()
+    if cycles:
+        if not cycles.isdigit():
+            raise ConfigError(f'o campo de ciclos do Run workflow precisa ser um número. Está "{cycles}".')
+        cfg["max_cycles_per_run"] = int(cycles)
+    if focus:
+        cfg["repos"] = [{**(r if isinstance(r, dict) else {"repo": r}), "focus": focus[:1500]} for r in cfg["repos"]]
+    return cfg
 
 
 def repos(cfg):

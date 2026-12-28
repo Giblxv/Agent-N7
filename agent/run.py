@@ -5,23 +5,26 @@ Cada repositório do config.json segue um dos modos:
   - padrão (single_pr.py): um Pull Request por repositório, em rodízio.
 Nada vai direto para a main. Quando a chave fica sem créditos, passa para a próxima.
 """
+import datetime as dt
 import os
 import sys
 import time
 
+import continuous
 import history
+import painel
+import pendente
 import settings
-from continuous import collect_pending, run_continuous
+import single_pr
 from github import GitHub
 from manus import ManusClient
-from registro import log
-from single_pr import run_queue
+from registro import log, protect, when
 
 DRY_RUN = os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes")
 
 
 def still_paused(state, clients):
-    """Pausa: só quando todas as chaves ficaram sem créditos (espera a renovação das 9h de Brasília)."""
+    """Pausa: só quando todas as chaves ficaram sem créditos."""
     until = history.paused_until(state)
     if until:
         # Consulta o saldo (não gasta créditos): se alguma chave recebeu créditos antes
@@ -29,21 +32,43 @@ def still_paused(state, clients):
         saldos = [c.available_credits() for c in clients]
         log("Saldos: " + ", ".join(f"#{i} {'?' if s is None else s}" for i, s in enumerate(saldos, 1)))
         if not any(s is not None and s >= c.min_credits for s, c in zip(saldos, clients)):
-            log(f"Pausado até {until:%d/%m %H:%M} UTC (todas as chaves sem créditos). Nada a fazer agora.")
+            log(f"Em pausa até {when(until)} ({state.get('motivo_pausa') or 'sem créditos'}). Nada a fazer agora.")
             return True
         log("Uma chave recebeu créditos antes do previsto; saindo da pausa.")
     history.end_pause(state)
     return False
 
 
+def modes(repo_cfg):
+    """As peças de cada modo que o resgate de uma tarefa pendente precisa."""
+    if repo_cfg.get("mode") == "continuous":
+        return continuous.finish_cycle, continuous.fix_request, continuous.record
+    return single_pr.deliver, None, single_pr.record
+
+
+def work(repos, clients, github, cfg, state, deadline):
+    if not DRY_RUN and (not pendente.collect(repos, clients, github, state, deadline, modes)
+                        or still_paused(state, clients)):
+        return
+    for repo_cfg in repos:
+        if repo_cfg.get("mode") == "continuous":
+            clients = continuous.run_continuous(repo_cfg, clients, github, cfg, state, DRY_RUN, deadline)
+            if not clients:
+                return
+    single = [r for r in repos if r.get("mode") != "continuous"]
+    if single:
+        single_pr.run_queue(single, clients, github, cfg, state, DRY_RUN, deadline)
+
+
 def main():
-    cfg = settings.load_config()
+    cfg = settings.run_overrides(settings.load_config())
     if cfg.get("pausado") and not DRY_RUN:
         log('O agente está pausado ("pausado": true no config.json). Nada a fazer.')
         return
     keys = settings.limit_keys(settings.load_keys(), cfg)
-    log(f"{len(keys)} chave(s) da Manus em uso.")
     gh_token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    protect(gh_token, *settings.load_keys())
+    log(f"{len(keys)} chave(s) da Manus em uso.")
     if not keys and not DRY_RUN:
         sys.exit("Nenhuma chave da Manus: defina MANUS_API_KEYS ou MANUS_API_KEY_1, MANUS_API_KEY_2, ...")
     if not gh_token:
@@ -52,25 +77,21 @@ def main():
     if not repos:
         sys.exit("Nenhum repositório em config.json")
 
-    github = GitHub(gh_token)
     options = settings.client_options(cfg)
     clients = [ManusClient(k, **options) for k in keys or ["dry-run"]]
     state = history.load()
+    started = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
     # Um só limite para a execução inteira, com folga para o job do GitHub (350 min) salvar o histórico.
     deadline = time.time() + float(cfg.get("max_run_minutes", 320)) * 60
-    if not DRY_RUN and (not collect_pending(repos, clients, github, state, deadline)
-                        or still_paused(state, clients)):
-        return
-
-    for repo_cfg in repos:
-        if repo_cfg.get("mode") == "continuous":
-            clients = run_continuous(repo_cfg, clients, github, cfg, state, DRY_RUN, deadline)
-            if not clients:
-                return
-    single = [r for r in repos if r.get("mode") != "continuous"]
-    if single:
-        run_queue(single, clients, github, cfg, state, DRY_RUN)
+    try:
+        work(repos, clients, GitHub(gh_token), cfg, state, deadline)
+    finally:
+        if not DRY_RUN:
+            painel.publish(state, cfg, started)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except settings.ConfigError as e:
+        sys.exit(f"Arrume o config.json: {e}")

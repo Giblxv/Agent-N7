@@ -3,7 +3,9 @@
 Consulta várias rotas sobre as últimas tarefas já concluídas e mostra no log o formato
 de cada resposta, para descobrir onde ficam a resposta final e os arquivos da Manus.
 """
+import datetime as dt
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -11,6 +13,7 @@ import urllib.request
 import history
 import settings
 from manus import AUTH_HEADER, BASE_URL, ManusClient, ManusError
+from registro import clean, protect, when
 
 
 def raw_get(key, path, header=AUTH_HEADER, base=BASE_URL):
@@ -56,7 +59,7 @@ def probe_v2(keys, tasks):
     for tid in tasks:
         for path in [f"/v2/task.detail?task_id={tid}",
                      f"/v2/task.listMessages?task_id={tid}&order=asc&limit=100"]:
-            for header in ["x-manus-api-key", AUTH_HEADER]:
+            for header in dict.fromkeys(["x-manus-api-key", AUTH_HEADER]):
                 code, body = 0, ""
                 for i, key in enumerate(keys, 1):
                     code, body = raw_get(key, path, header=header)
@@ -65,12 +68,26 @@ def probe_v2(keys, tasks):
                     break
                 print(f"=== GET {path}  (header {header}, chave #{i}) -> HTTP {code}")
                 try:
-                    print(json.dumps(shorten(json.loads(body)), ensure_ascii=False, indent=1)[:20000])
+                    print(clean(json.dumps(shorten(json.loads(body)), ensure_ascii=False, indent=1)[:20000]))
                 except json.JSONDecodeError:
-                    print(body[:500])
+                    print(clean(body[:500]))
                 print()
                 if code == 200:
                     break
+
+
+def credits_report(keys, cfg):
+    print("=== SALDO POR CHAVE ===")
+    for i, key in enumerate(keys, 1):
+        client = ManusClient(key, **settings.client_options(cfg))
+        balance = client.available_credits()
+        if client.rejected:
+            print(f"Chave #{i}: a Manus recusou esta chave.")
+            continue
+        renew = f", renova em {when(dt.datetime.fromtimestamp(client.next_refresh, dt.timezone.utc))}" \
+            if client.next_refresh else ""
+        print(f"Chave #{i}: {'não consegui consultar' if balance is None else f'{balance} créditos'}{renew}")
+    print()
 
 
 def skills_report(keys, cfg):
@@ -99,16 +116,26 @@ def skills_report(keys, cfg):
 
 
 def main():
-    keys = settings.load_keys()
+    cfg = settings.load_config()
+    keys = settings.limit_keys(settings.load_keys(), cfg)  # as mesmas chaves que o agente usa, nenhuma a mais
+    protect(*settings.load_keys())
     if keys:
-        skills_report(keys, settings.load_config())
+        credits_report(keys, cfg)
+        skills_report(keys, cfg)
     tasks = [r["task"] for r in history.load()["runs"] if r.get("task")][-2:]
-    if not keys or not tasks:
-        sys.exit("Faltam chaves da Manus ou tarefas no histórico para diagnosticar.")
+    if not keys:
+        sys.exit("Nenhuma chave da Manus para diagnosticar.")
+    if not tasks:
+        print("O histórico ainda não tem tarefas para consultar.")
+        return
     print(f"Diagnosticando as tarefas {tasks} (nenhuma tarefa nova será criada)\n")
     probe_v2(keys, tasks)
-    docs_v2()
+    if os.environ.get("DIAGNOSTICO_DOCS"):  # são centenas de KB no log: só quando a API mudar
+        docs_v2()
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except settings.ConfigError as e:
+        sys.exit(f"Arrume o config.json: {e}")
