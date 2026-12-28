@@ -1,0 +1,87 @@
+"""Lê a resposta da Manus num ciclo: o patch e os campos do JSON, venham como vierem."""
+import re
+
+from manus import describe, download, extract_outputs
+from registro import log
+from workspace import find_json
+
+
+def _find_patch(text):
+    """Acha um diff no texto: num bloco de código ou solto (começando em 'diff --git')."""
+    # Dentro de um diff toda linha começa com espaço, + ou -: só ``` no começo da linha fecha o bloco.
+    # Assim um patch que mexe em Markdown com blocos de código não chega cortado.
+    for m in re.finditer(r"^(`{3,})[^\n`]*\n(.*?)^\1`*[ \t]*$", text, re.S | re.M):
+        if re.search(r"^diff --git |^--- (a/|/dev/null)", m.group(2), re.M):
+            return m.group(2)
+    m = re.search(r"^diff --git ", text, re.M)
+    if m:
+        return re.split(r"^```", text[m.start():], maxsplit=1, flags=re.M)[0]
+    return None
+
+
+def _find_meta(text):
+    return find_json(text, lambda d: "title" in d or "plan" in d or "files" in d)
+
+
+def parse_cycle(task):
+    """(meta, patch) da resposta. Vale sempre a versão mais nova: a Manus pode anexar rascunhos antes."""
+    texts, files = extract_outputs(task)
+    patch, meta = None, None
+    files.reverse()
+    files.sort(key=lambda f: not f[0].lower().endswith((".patch", ".diff")))  # os patches primeiro
+    for name, url in files:
+        low = name.lower()
+        if not low.endswith((".patch", ".diff", ".json", ".txt", ".md")) and "." in low[-6:]:
+            continue
+        if patch is not None and (meta is not None or low.endswith((".patch", ".diff"))):
+            continue
+        try:
+            # surrogateescape guarda os bytes como vieram: o patch pode tocar arquivos fora de UTF-8.
+            body = download(url).decode("utf-8", errors="surrogateescape")
+        except Exception as e:  # noqa: BLE001
+            log("Falha ao baixar", name, e)
+            continue
+        if patch is None:
+            patch = body if body.lstrip().startswith("diff --git") else _find_patch(body)
+        if meta is None:
+            meta = _find_meta(body)
+    for t in reversed(texts):
+        if meta is None:
+            meta = _find_meta(t)
+        if patch is None:
+            patch = _find_patch(t)
+    if meta is None:
+        meta = {"title": "Ciclo automático", "summary": "\n".join(texts)[-3000:]}
+    if patch is None:
+        log(f"Nenhum patch encontrado. {len(texts)} texto(s), {len(files)} arquivo(s): "
+            f"{[n for n, _ in files][:10]}")
+        log("Estrutura da resposta da Manus:", describe(task))
+        if texts:
+            log("Fim do último texto da Manus:", texts[-1][-1500:].replace("\n", " | "))
+    return clean_meta(meta), patch
+
+
+def clean_meta(meta):
+    """Deixa cada campo no formato esperado, venha ele como vier (vazio, número, texto no lugar de lista)."""
+    def text(value, limit):
+        if isinstance(value, (list, tuple)):
+            value = ", ".join(str(v) for v in value)
+        value = "" if value is None else str(value)
+        return value.encode("utf-8", errors="replace").decode().strip()[:limit]
+
+    def items(value, limit):
+        if isinstance(value, str):
+            value = value.splitlines()
+        return [t for t in (text(v, limit) for v in value) if t] if isinstance(value, (list, tuple)) else []
+
+    return {"title": " ".join(text(meta.get("title"), 150).split()), "area": text(meta.get("area"), 200),
+            "summary": text(meta.get("summary"), 6000), "tests": text(meta.get("tests"), 2000),
+            "plan": items(meta.get("plan"), 500)[:60], "next_ideas": items(meta.get("next_ideas"), 200)[:5],
+            "files": meta.get("files")}
+
+
+def quiet(text):
+    """Tira do texto o que faria o GitHub agir: menção que notifica alguém e "fixes #12", que fecha issue."""
+    text = re.sub(r"(?<![\w`./])@(?=[A-Za-z0-9])", "@\u200b", text)
+    return re.sub(r"(?i)\b((?:close|fixe?|resolve)[sd]?:?\s+)(?=#\d|[\w.-]+/[\w.-]+#\d|https?://github)",
+                  "\\1\u200b", text)

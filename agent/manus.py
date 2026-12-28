@@ -9,6 +9,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from registro import log
+
 BASE_URL = os.environ.get("MANUS_BASE_URL", "https://api.manus.ai").rstrip("/")
 AUTH_HEADER = os.environ.get("MANUS_AUTH_HEADER", "x-manus-api-key")
 POLL_S = float(os.environ.get("MANUS_POLL_SECONDS", 20))
@@ -78,6 +80,7 @@ class ManusClient:
         self.enable_names = enable_skills
         self._skills = None  # cache de skill.list
         self.skills_used = []  # nomes das skills mandadas na última tarefa
+        self.rejected = False  # a Manus recusou a chave (inválida ou sem permissão)
         self.next_refresh = 0  # quando os créditos renovam (segundos desde 1970), se a Manus informou
 
     def _request(self, method, path, payload=None, params=None):
@@ -115,6 +118,9 @@ class ManusClient:
         """Saldo de créditos da chave, ou None se não der para consultar."""
         try:
             res = self._request("GET", "/v2/usage.availableCredits")
+        except KeyRejected:
+            self.rejected = True
+            return 0
         except CreditsExhausted:
             return 0
         except ManusError:
@@ -129,6 +135,8 @@ class ManusClient:
     def check_credits(self):
         """Levanta CreditsExhausted se o saldo é conhecido e não paga uma tarefa. Chame antes de clonar."""
         credits = self.available_credits()
+        if self.rejected:
+            raise KeyRejected("a Manus recusou esta chave; confira se ela ainda existe na sua conta")
         if credits is not None and credits < self.min_credits:
             raise CreditsExhausted(f"saldo de {credits} créditos (mínimo {self.min_credits})")
 
@@ -156,7 +164,7 @@ class ManusClient:
             try:
                 self._skills = self.list_skills()
             except ManusError as e:
-                print(f"[skills] não consegui listar as skills desta chave: {e}", flush=True)
+                log(f"Skills: não consegui listar as skills desta chave: {e}")
                 self._skills = []
         return self._skills or []
 
@@ -182,28 +190,30 @@ class ManusClient:
                     used.append(hit[1])
         return force, enable, used
 
-    def create_task(self, prompt, attachments=None, title=None):
-        """Cria a tarefa e devolve o ID. CreditsExhausted = tente outra chave; ManusError = o ciclo falhou."""
+    def create_task(self, prompt, attachments=None, title=None, connectors=False):
+        """Cria a tarefa e devolve o ID. CreditsExhausted = tente outra chave; ManusError = o ciclo falhou.
+
+        connectors: deixa a tarefa usar os conectores (e-mail, agenda...) ligados na conta da Manus."""
         content = [{"type": "text", "text": prompt}] + list(attachments or [])
         force, enable, self.skills_used = self.resolve_skills(self._account_skills())
         skills = {k: v for k, v in (("force_skills", force), ("enable_skills", enable)) if v}
         try:
-            res = self._create(content, skills, title)
+            res = self._create(content, skills, title, connectors)
         except (CreditsExhausted, ManusTransient):
             raise
         except ManusError as e:
             # Se a Manus recusar as skills, tenta de novo sem elas.
             if not skills:
                 raise
-            print(f"[skills] tarefa recusada com skills ({e}); tentando sem skills", flush=True)
+            log(f"Skills: tarefa recusada com skills ({e}); tentando sem skills")
             self.skills_used = []
-            res = self._create(content, {}, title)
+            res = self._create(content, {}, title, connectors)
         task_id = res.get("task_id")
         if not task_id:
             raise ManusError(f"Resposta inesperada ao criar tarefa: {res}")
         return task_id
 
-    def _create(self, content, skills, title):
+    def _create(self, content, skills, title, connectors):
         payload = {
             "message": {"content": content, **skills},
             "agent_profile": self.agent_profile,
@@ -212,6 +222,8 @@ class ManusClient:
         }
         if title:
             payload["title"] = title
+        if not connectors:
+            payload["clear_connectors"] = True
         started = time.time()
         for attempt in range(1, 5):
             try:
@@ -224,23 +236,27 @@ class ManusClient:
                 if not e.args[0].startswith("HTTP 429"):
                     if not title:
                         raise
-                    found = self._find_recent(title, started)
+                    found = self.find_task(title, started - 120)  # folga para relógios diferentes
                     if found:
-                        print(f"[manus] a tarefa {found} já tinha sido criada; seguindo com ela", flush=True)
+                        log(f"Manus: a tarefa {found} já tinha sido criada; seguindo com ela")
                         return {"task_id": found}
 
-    def _find_recent(self, title, since):
-        """ID da tarefa com este título criada desde `since` (com folga para relógios diferentes), ou None."""
-        tasks = self._request("GET", "/v2/task.list", params={"limit": 20}).get("data") or []
+    def find_task(self, title, since):
+        """ID da tarefa com este título criada desde `since` (segundos), ou None."""
+        tasks = self._request("GET", "/v2/task.list", params={"limit": 100}).get("data") or []
         return next((t.get("id") for t in tasks if isinstance(t, dict) and t.get("title") == title
-                     and int(t.get("created_at") or 0) >= since - 120), None)
+                     and int(t.get("created_at") or 0) >= since), None)
+
+    def send_message(self, task_id, text):
+        """Continua uma tarefa que já terminou (por exemplo, para corrigir a entrega)."""
+        self._request("POST", "/v2/task.sendMessage", {"task_id": task_id, "message": {"content": text}})
 
     def stop_task(self, task_id):
         """Para a tarefa, para ela não seguir gastando créditos. Uma falha aqui não atrapalha o ciclo."""
         try:
             self._request("POST", "/v2/task.stop", {"task_id": task_id})
         except ManusError as e:
-            print(f"[manus] não consegui parar a tarefa {task_id}: {e}", flush=True)
+            log(f"Manus: não consegui parar a tarefa {task_id}: {e}")
 
     def get_task(self, task_id):
         return self._request("GET", "/v2/task.detail", params={"task_id": task_id}).get("task") or {}
@@ -258,13 +274,14 @@ class ManusClient:
                 break
         return messages
 
-    def wait(self, task_id, timeout_s=3600, run_until=None):
+    def wait(self, task_id, timeout_s=3600, run_until=None, followup=False):
         """Espera a tarefa terminar e devolve o detalhe com as mensagens em "messages".
 
         A tarefa já está paga: falha passageira na consulta nunca a cancela. Depois de timeout_s (contado
         da criação) ou se a Manus ficar esperando uma resposta, a tarefa é parada e vale o que ela já
-        entregou. Se a execução tiver de acabar antes (run_until), levanta TaskPending."""
-        start = time.time()
+        entregou. Se a execução tiver de acabar antes (run_until), levanta TaskPending.
+        followup: a tarefa foi retomada com send_message, então só vale depois de uma resposta nova."""
+        start = beat = time.time()
         created = start
         stopped_at = waiting_since = last_error = None
         while True:
@@ -273,7 +290,7 @@ class ManusClient:
                 raise TaskPending(f"a tarefa {task_id} continua rodando na Manus")
             try:
                 task = self.get_task(task_id)
-                created = task.get("created_at") or created
+                created = start if followup else task.get("created_at") or created
                 status = (task.get("status") or "").lower()
                 waiting_since = (waiting_since or now) if status == "waiting" else None
                 stopped_at = (stopped_at or now) if status == "stopped" else None
@@ -281,7 +298,8 @@ class ManusClient:
                     # Com trabalhos em segundo plano, a tarefa pode voltar a rodar: espera até 10 min.
                     if not task.get("has_running_background_jobs") or now - stopped_at > 600:
                         task["messages"] = self.list_messages(task_id)
-                        return task
+                        if not followup or _answered(task["messages"]) or now - start > 15 * POLL_S:
+                            return task
                 elif status in ("error", "deleted"):
                     task["messages"] = self.list_messages(task_id)
                     errors = [(m.get("error_message") or {}).get("content", "") for m in task["messages"]
@@ -292,15 +310,18 @@ class ManusClient:
                     raise ManusError(f"Tarefa {task_id} terminou com status {status}: {err}")
                 late = now - created > timeout_s
                 if late or (waiting_since and now - waiting_since > 6 * POLL_S):
-                    print(f"[manus] parando a tarefa {task_id}: "
-                          + ("passou do tempo" if late else "ela ficou esperando uma resposta"), flush=True)
+                    log(f"Manus: parando a tarefa {task_id}: "
+                          + ("passou do tempo" if late else "ela ficou esperando uma resposta"))
                     self.stop_task(task_id)
                     task["messages"] = self.list_messages(task_id)
                     return task
                 last_error = None
+                if now - beat > 300:
+                    beat = now
+                    log(f"Manus: a tarefa segue rodando há {int(now - created) // 60} min")
             except ManusTransient as e:
                 if last_error is None:
-                    print(f"[manus] consulta falhou, a tarefa segue rodando; tentando de novo ({e})", flush=True)
+                    log(f"Manus: consulta falhou, a tarefa segue rodando; tentando de novo ({e})")
                 last_error = e
                 if now - created > timeout_s + 1800:
                     raise ManusError(f"Tempo esgotado esperando a tarefa {task_id}: {e}")
@@ -313,6 +334,12 @@ class ManusClient:
                 if "HTTP 404" not in str(e) or time.time() - start > 300:
                     raise
             time.sleep(POLL_S)
+
+
+def _answered(messages):
+    """Há resposta da Manus depois da última mensagem do agente?"""
+    kinds = [m.get("type") for m in messages if m.get("type") in ("user_message", "assistant_message")]
+    return bool(kinds) and kinds[-1] == "assistant_message"
 
 
 def _norm(name):

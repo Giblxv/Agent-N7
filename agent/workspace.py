@@ -125,6 +125,43 @@ def stage_changes(repo_dir, protected):
     return kept, dropped
 
 
+def deletes_too_much(repo_dir):
+    """Explica se o commit preparado apaga boa parte do projeto, ou None. Costuma ser patch feito errado."""
+    deleted = git(["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=D", "-z"], cwd=repo_dir).stdout
+    added = git(["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A", "-z"], cwd=repo_dir).stdout
+    total = git(["ls-tree", "-r", "--name-only", "-z", "HEAD"], cwd=repo_dir).stdout.count("\0")
+    lost = deleted.count("\0") - added.count("\0")  # arquivos só movidos não contam
+    return f"apaga {lost} dos {total} arquivos do projeto" if lost >= 5 and lost > total * 0.3 else None
+
+
+def apply_patch(repo_dir, patch):
+    """Aplica o patch (texto lido com surrogateescape). Devolve o erro do git ou None."""
+    pf = Path(repo_dir).with_name("changes.patch")
+    errors = []
+    for text, options in ((patch, ["--recount"]), (patch, ["--3way"]),
+                          (_match_line_endings(repo_dir, patch), ["--recount"])):
+        pf.write_bytes((text if text.endswith("\n") else text + "\n").encode("utf-8", errors="surrogateescape"))
+        r = git(["apply", "--whitespace=nowarn", *options, str(pf)], cwd=repo_dir, check=False)
+        if r.returncode == 0:
+            return None
+        errors.append(r.stderr.strip())
+        git(["reset", "-q", "--hard"], cwd=repo_dir)  # a tentativa com 3way pode deixar conflitos na pasta
+        git(["clean", "-fdq"], cwd=repo_dir)
+    return errors[0]
+
+
+def _match_line_endings(repo_dir, patch):
+    """Um arquivo com finais de linha do Windows recebe um patch que perdeu os \\r no caminho: devolve os \\r."""
+    parts = re.split(r"(?m)^(?=diff --git )", patch)
+    for i, part in enumerate(parts):
+        m = re.search(r"(?m)^--- a/(.+?)\t?$", part)
+        target = Path(repo_dir) / m.group(1) if m else None
+        if target and "\r\n" not in part and target.is_file() and b"\r\n" in target.read_bytes():
+            head, sep, hunks = part.partition("\n@@")
+            parts[i] = head + sep + re.sub(r"(?m)^([ +-].*)$", "\\1\r", hunks)
+    return "".join(parts)
+
+
 def _staged(repo_dir):
     # -z: nomes com acento ou espaço chegam inteiros. --no-renames: um arquivo movido aparece nos dois lugares.
     out = git(["diff", "--cached", "--name-only", "--no-renames", "-z"], cwd=repo_dir).stdout
