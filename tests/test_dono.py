@@ -58,6 +58,16 @@ class Painel(Base):
             self.assertIn(trecho, painel.situation(estado, cfg))
 
 
+    def test_pausa_longa_e_pr_grande_sao_explicados(self):
+        agora = dt.datetime.now(dt.timezone.utc)
+        velha = (agora - dt.timedelta(days=5)).isoformat()
+        estado = {"sem_creditos_ate": (agora + dt.timedelta(hours=5)).isoformat(), "runs": [
+            {"repo": REPO, "cycle": i, "result": "commit", "title": "x", "date": velha,
+             "pr": "https://github.com/dono/projeto/pull/1"} for i in range(60)]}
+        texto = painel.render(estado, {})
+        self.assertIn("teto por mês, que zera no dia 1", texto)
+        self.assertIn("com 60 ciclos, aberto há 5 dias. Já está grande", texto)
+
     def test_creditos_do_dia_e_do_mes(self):
         agora = dt.datetime(2026, 12, 28, 15, tzinfo=dt.timezone.utc)
         runs = [{"date": d, "credits": c} for d, c in (
@@ -134,6 +144,7 @@ class Config(Base):
             '{"repos": [{"repo": "a/b", "cycles_total": "250"}]}': '"cycles_total" precisa ser um número',
             '{"repos": ["a/b"], "pausado": "sim"}': "precisa ser true ou false",
             '{"repos": ["a/b", {"repo": "A/b"}]}': "aparece duas vezes",
+            '{"repos": [{"repo": "a/b", "focus": []}]}': "uma lista de textos",
             '{"repos": ["a/b"], "skills": ["x"]}': 'só as listas "force" e "enable"',
         }.items():
             codigo, saida = self.roda_com(texto)

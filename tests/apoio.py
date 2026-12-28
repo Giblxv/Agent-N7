@@ -222,6 +222,8 @@ class GitHubFalso(Servidor):
             return 200, achados[::-1][:int(params.get("per_page", 30))]
         if rota == f"{base}/pulls":
             return 201, self.abre_pr(corpo["head"], corpo["title"], corpo["base"], corpo["body"], corpo["draft"])
+        if metodo == "GET" and rota.startswith(f"{base}/pulls/"):
+            return 200, self.prs[int(rota.rsplit("/", 1)[1]) - 1]
         if metodo == "PATCH" and rota.startswith(f"{base}/pulls/"):
             pr = self.prs[int(rota.rsplit("/", 1)[1]) - 1]
             pr.update(corpo)
@@ -232,6 +234,8 @@ class GitHubFalso(Servidor):
                          for i, quem, texto in self.conversa[inicio:inicio + 100]]
         if rota.endswith("/comments"):
             self.comentarios.append((int(rota.split("/")[-2]), corpo["body"]))
+            # O agente usa o token do dono: para o GitHub, os comentários dele também são do dono.
+            self.conversa = [*self.conversa, (9000 + len(self.comentarios), "OWNER", corpo["body"])]
             return 201, {}
         if rota.endswith("/check-runs"):
             return 200, {"check_runs": self.checks.get(rota.split("/")[-2], [])}
@@ -300,7 +304,7 @@ class Mundo:
     def entrega_patch(self, arquivos, base="main", titulo="Melhoria", nome="changes.patch", patch=None, **opcoes):
         """Programa a próxima tarefa (ou, com correcao=True, a resposta ao pedido de correção)."""
         meta = {"title": titulo, "area": "área", "plan": ["a", "b"], "summary": "resumo", "tests": "ok",
-                "next_ideas": ["ideia"]}
+                "next_ideas": ["ideia"], **opcoes.pop("meta", {})}
         entrega = self.manus.corrige if opcoes.pop("correcao", False) else self.manus.entrega
         entrega("```json\n" + json.dumps(meta, ensure_ascii=False) + "\n```",
                 {nome: self.patch(arquivos, base) if patch is None else patch}, **opcoes)

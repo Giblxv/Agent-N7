@@ -71,6 +71,34 @@ class Caos(unittest.TestCase):
                 finally:
                     m.fecha()
 
+    def test_conflito_com_quedas_sorteadas(self):
+        """Resolver o conflito também sobrevive às quedas: nada do branch nem da main se perde."""
+        for semente in range(RODADAS):
+            with self.subTest(semente=semente):
+                r = random.Random(2000 + semente)
+                m = Mundo({"cycles_total": 0}, max_cycles_per_run=1)
+                try:
+                    m.entrega_patch({"app.py": "x = 1\n", "b.py": "b = 1\n"})
+                    m.roda()
+                    m.publica({"app.py": "x = 'dono'\n", "dono.py": "d = 1\n"})
+                    m.manus.creditos = 300
+                    m.entrega_patch({"app.py": f"x = {semente}\n"})
+                    for servidor, rotas in ((m.manus, ROTAS_MANUS), (m.github, ROTAS_GITHUB)):
+                        for rota in rotas:
+                            for _ in range(6):
+                                servidor.falhas[rota].append(r.choice([None, None, None, "cai", 500, ("depois", "cai")]))
+                    for _ in range(4):
+                        m.roda()
+                        if m.ultimo()["cycle"] == 2:
+                            break
+                    self.assertEqual((m.ultimo()["cycle"], m.ultimo()["result"]), (2, "commit"), f"{semente} {m.saida}")
+                    self.assertEqual(len(m.manus.tarefas), 2, m.saida)
+                    self.assertEqual([m.arquivo(a) for a in ("app.py", "b.py", "dono.py")],
+                                     [f"x = {semente}\n".encode(), b"b = 1\n", b"d = 1\n"], m.saida)
+                    self.assertEqual(len(m.github.prs), 1)
+                finally:
+                    m.fecha()
+
     def test_execucao_morta_a_qualquer_momento(self):
         for semente in range(RODADAS):
             with self.subTest(semente=semente):
