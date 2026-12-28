@@ -9,6 +9,7 @@ from pathlib import Path
 
 import history
 import pendente
+import temas
 from github import GitHubDenied, git, git_network
 from manus import CreditsExhausted, download, extract_outputs, file_attachment
 from registro import BRASILIA, clean, log, when
@@ -79,7 +80,7 @@ def start(repo_cfg, client, github, cfg, state, dry_run):
     prev = recent_titles(state, repo)
     done = ("- Melhorias já propostas antes (não repita):\n" +
             "\n".join(f"  * {t}" for t in prev) + "\n") if prev else ""
-    prompt = PROMPT.format(repo=repo, focus=repo_cfg.get("focus") or cfg.get("default_focus"),
+    prompt = PROMPT.format(repo=repo, focus=temas.focus_text(repo_cfg) or cfg.get("default_focus"),
                            max_files=max_files, history=done)
     if dry_run:
         log(f"[DRY_RUN] Prompt para {repo} ({len(context)} bytes de contexto):\n{prompt}")

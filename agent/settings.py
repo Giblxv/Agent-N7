@@ -31,9 +31,9 @@ DEFAULTS = {
 NUMBERS = {"max_files_per_task", "max_context_bytes", "max_file_bytes", "task_timeout_minutes", "cycles_total",
            "steps_per_cycle", "avoid_last_areas", "max_run_minutes", "max_failures_in_row", "max_keys", "max_files",
            "tasks_per_key_per_day", "credits_reset_hour_utc", "min_credits_per_task", "max_cycles_per_run"}
-TEXTS = {"focus", "default_focus", "test_command", "base_branch", "work_branch", "repo", "mode", "agent_profile"}
+TEXTS = {"default_focus", "test_command", "base_branch", "work_branch", "repo", "mode", "agent_profile"}
 FLAGS = {"pausado", "draft_prs", "skip_pr_if_tests_fail", "second_chance"}
-OTHERS = {"repos", "skills", "protected_paths"}
+OTHERS = {"repos", "skills", "protected_paths", "focus"}
 
 
 class ConfigError(Exception):
@@ -77,6 +77,9 @@ def _check(options, where):
             raise ConfigError(f'{where}"{key}" precisa ser um texto entre aspas. Está {value!r}.')
         if key in FLAGS and not isinstance(value, bool):
             raise ConfigError(f'{where}"{key}" precisa ser true ou false, sem aspas. Está {value!r}.')
+        if key == "focus" and not (isinstance(value, str) or value and isinstance(value, list) and all(
+                isinstance(v, str) and v.strip() for v in value)):
+            raise ConfigError(f'{where}"focus" precisa ser um texto entre aspas ou uma lista de textos. Está {value!r}.')
         if key == "protected_paths" and not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
             raise ConfigError(f'{where}"protected_paths" precisa ser uma lista de caminhos entre aspas.')
         if key == "skills" and not (isinstance(value, dict) and set(value) <= {"force", "enable"} and all(

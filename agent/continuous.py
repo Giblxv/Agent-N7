@@ -23,16 +23,20 @@ import tempfile
 import time
 from pathlib import Path
 
+import conflito
 import dono
 import history
+import painel
 import pendente
+import temas
 from github import RETRY_S, GitHubDenied, git, git_network
 from manus import CreditsExhausted, ManusError, ManusTransient, credits_used, file_attachment
 from registro import clean, group, log, step_summary, when
 from resposta import parse_cycle, quiet, title_from_files
 from settings import ConfigError
 from workspace import (ALWAYS_PROTECTED, apply_patch, build_context, change_size, check_content, check_syntax,
-                       deletes_tests, only_whitespace, run_tests, stage_changes, too_big, write_files)
+                       deletes_tests, only_whitespace, run_tests, stage_changes, too_big, worth_checking,
+                       write_files)
 
 # A Manus recusa pedidos com mais de ~5.000 tokens de texto. Em português, 13 mil letras ficam abaixo disso;
 # o que não couber vai no anexo, que não conta.
@@ -53,6 +57,8 @@ ETAPA 1 — PESQUISA (sempre procurando coisas NOVAS)
 - Escolha UMA área de melhoria que ainda NÃO foi trabalhada nos ciclos anteriores.
 - VARIE: a área deste ciclo tem de ser DIFERENTE das áreas dos últimos ciclos listados abaixo
   (outro módulo/arquivo principal e outro tema). Não continue nem refine o trabalho deles.
+- PREFIRA o que quem usa o programa percebe: ficou mais rápido, mais fácil, parou de falhar no uso normal
+  ou agora dá para fazer. Evite mais uma validação de entrada que quase nunca acontece.
 {focus_line}
 {history}
 {avoid}
@@ -77,6 +83,7 @@ ENTREGA (obrigatório)
 {{
   "title": "título curto da melhoria deste ciclo",
   "area": "área trabalhada (ex.: desempenho do motor, testes do servidor, UI)",
+  "benefit": "uma frase simples, sem termos técnicos: o que muda para quem usa o programa",
   "plan": ["passo 1 ...", "passo 2 ...", "... até o passo {steps}"],
   "summary": "o que foi feito e por quê, em português",
   "tests": "comando rodado e resultado",
@@ -104,23 +111,41 @@ def new_branch_name(repo_cfg, state):
     return new
 
 
-def renew_branch(repo_cfg, state, old_pr, github, old_branch):
+def renew_branch(repo_cfg, state, old_pr, github, old_branch, files):
     """Escolhe um nome de branch novo e avisa no PR antigo."""
     new = new_branch_name(repo_cfg, state)
     try:
         github.comment(repo_cfg["repo"], old_pr["number"], (
-            f"Este branch entrou em conflito com a base, provavelmente porque o trabalho dele "
-            f"já entrou por outro PR. Os próximos ciclos continuam no branch `{new}`, "
-            f"a partir da base atual. Se tudo daqui já estiver na base, pode fechar este PR.\n\n"
+            "Este branch entrou em conflito com a base e não consegui juntar os dois"
+            + (f" (arquivos: {', '.join(files[:15])})" if files else "")
+            + f". Os próximos ciclos continuam no branch `{new}`, a partir da base atual. "
+            "Se tudo daqui já estiver na base, pode fechar este PR.\n\n"
             "---\n_Gerado automaticamente pelo Agente N7._"))
     except Exception as e:  # noqa: BLE001
         log(f"Aviso: não consegui comentar no PR #{old_pr.get('number')}: {e}")
+    state.setdefault("conflitos", {}).pop(repo_cfg["repo"], None)
+    state.setdefault("deixados", {})[repo_cfg["repo"]] = old_pr["number"]
+    history.warn(state, f"conflito de {repo_cfg['repo']}", (
+        f"O PR {old_pr.get('html_url')} ficou para trás: conflito com o branch principal"
+        + (f" em {', '.join(files[:8])}" if files else "")
+        + ". Os ciclos novos vão para outro PR. "
+        "Resolva o conflito e faça o merge, ou feche o antigo se não precisar dele."))
     log(f"Branch {old_branch} em conflito com a base; os ciclos seguem em {new}.")
     return new
 
 
-def prepare_branch(repo_cfg, state, github, workdir, base, dry_run):
-    """Clona e deixa o branch de trabalho pronto para o ciclo. Devolve (branch, PR aberto ou None)."""
+def check_left_behind(repo, github, state):
+    """Tira do painel o aviso do PR que ficou para trás quando ele não está mais aberto."""
+    number = state.get("deixados", {}).get(repo)
+    if number and github.api("GET", f"/repos/{repo}/pulls/{number}").get("state") != "open":
+        state["deixados"].pop(repo)
+        history.solved(state, f"conflito de {repo}")
+
+
+def prepare_branch(repo_cfg, state, github, workdir, base, dry_run, may_solve=False):
+    """Clona e deixa o branch de trabalho pronto para o ciclo. Devolve (branch, PR aberto ou None).
+
+    may_solve: num conflito que ainda dá para resolver, levanta Conflict em vez de recomeçar noutro branch."""
     repo, branch = repo_cfg["repo"], active_branch(repo_cfg, state)
     if branch == base:
         raise ConfigError(f'"work_branch" não pode ser "{base}": nada vai direto para o branch principal.')
@@ -133,20 +158,22 @@ def prepare_branch(repo_cfg, state, github, workdir, base, dry_run):
     last = None if prs or not remote_has else _last_pr(repo, github, branch)
     if remote_has and prs:
         git(["checkout", "-B", branch, f"origin/{branch}"], cwd=workdir)
-        if sync_with_base(workdir, base, branch):
+        conflict = sync_with_base(workdir, base, branch)
+        if conflict is None:
             return branch, prs[0]
-        # O branch não combina mais com a base (por exemplo, o trabalho dele já entrou na base
-        # por outro PR). Ciclos em cima dele só aumentariam o conflito: recomeça num branch
-        # novo a partir da base e deixa o PR antigo como está, para o dono decidir.
+        if may_solve and conflito.worth_trying(state, repo, branch, conflict):
+            raise conflito.Conflict(branch, conflict)
+        # O branch não combina mais com a base e a Manus não conseguiu juntar os dois. Ciclos em cima dele só
+        # aumentariam o conflito: recomeça num branch novo e deixa o PR antigo como está, para o dono decidir.
         if dry_run:
             log(f"[DRY_RUN] {branch} em conflito com a {base}; criaria um branch novo.")
             return branch, prs[0]
-        branch = renew_branch(repo_cfg, state, prs[0], github, branch)
+        branch = renew_branch(repo_cfg, state, prs[0], github, branch, list(conflict))
         remote_has = False
     elif remote_has and _has_unproposed_commits(last, workdir, branch, base):
         # Um ciclo enviou o commit mas o PR não chegou a abrir: continua daqui em vez de apagar o trabalho.
         git(["checkout", "-B", branch, f"origin/{branch}"], cwd=workdir)
-        if sync_with_base(workdir, base, branch):
+        if sync_with_base(workdir, base, branch) is None:
             log(f"{branch} tem commits que ainda não estão em nenhum PR; seguindo a partir deles.")
             return branch, None
         if dry_run:
@@ -178,15 +205,16 @@ def _has_unproposed_commits(last_pr, workdir, branch, base):
 
 def sync_with_base(workdir, base, branch):
     """Traz a main mais nova para o branch de trabalho, para a IA partir do código atual
-    (outras IAs e pessoas também mexem no repositório)."""
+    (outras IAs e pessoas também mexem no repositório). Devolve None ou, se não deu, os arquivos em conflito."""
     git_network(["fetch", "--quiet", "--depth", "500", "origin", base, branch], cwd=workdir)
     r = git(["merge", "--no-edit", "-m", f"Atualiza com a {base} mais recente", f"origin/{base}"],
             cwd=workdir, check=False)
     if r.returncode != 0:
+        files = conflito.read_conflict(workdir)
         git(["merge", "--abort"], cwd=workdir, check=False)
-        log(f"Aviso: conflito ao trazer a {base} para {branch}.")
-        return False
-    return True
+        log(f"Aviso: conflito ao trazer a {base} para {branch}: {', '.join(files) or r.stderr[:300]}")
+        return files
+    return None
 
 
 def recent_activity(repo, github, workdir, base, branch):
@@ -328,12 +356,23 @@ def ensure_pr(repo_cfg, github, branch, base, pr):
     return pr
 
 
+def grouped_list(done):
+    """Os ciclos separados por tipo de melhoria, do tipo com mais ciclos ao com menos."""
+    groups = {}
+    for r in done:
+        benefit = f". {r['beneficio']}" if r.get("beneficio") else ""
+        warning = f" ⚠️ {' e '.join(r['conferir'])}" if r.get("conferir") else ""
+        groups.setdefault(temas.theme(r), []).append(
+            f"- **Ciclo {r['cycle']}:** {quiet((r.get('title') or 'melhoria automática') + benefit)}{warning}")
+    return "\n\n".join(f"**{name}** ({len(lines)})\n" + "\n".join(lines)
+                       for name, lines in sorted(groups.items(), key=lambda g: -len(g[1])))
+
+
 def update_pr_list(repo, github, pr, state, rec=None):
     """Mantém na descrição do PR a lista do que já entrou nele. O resto da descrição não é tocado."""
     done = [r for r in [*state.get("runs", []), *([rec] if rec else [])]
             if r.get("result") == "commit" and r.get("pr") == pr.get("html_url")]
-    lines = "\n".join(f"- **Ciclo {r['cycle']}:** {quiet(r.get('title') or 'melhoria automática')}" for r in done[-100:])
-    block = f"{PR_START}\n### O que já entrou neste PR ({len(done)})\n\n{lines}\n{PR_END}"
+    block = f"{PR_START}\n### O que já entrou neste PR ({len(done)})\n\n{grouped_list(done[-100:])}\n{PR_END}"
     body = str(pr.get("body") or "")
     start, end = body.find(PR_START), body.find(PR_END)
     if 0 <= start < end:
@@ -393,7 +432,7 @@ def apply_answer(workdir, meta, patch):
     return "sem patch", "a resposta final não trouxe o arquivo changes.patch nem um bloco ```diff"
 
 
-def build_prompt(repo_cfg, state, cycle, branch, recent, private, broken=None, request=None):
+def build_prompt(repo_cfg, state, cycle, branch, recent, private, broken=None, request=None, chosen=None):
     """(pedido, histórico para anexar ou None). O pedido sempre cabe no limite da Manus."""
     repo = repo_cfg["repo"]
     protected = list(repo_cfg.get("protected_paths") or [])
@@ -405,7 +444,8 @@ def build_prompt(repo_cfg, state, cycle, branch, recent, private, broken=None, r
                        "recrie os arquivos necessários e gere o patch em relação a ele.") if private else "",
         "test_hint": repo_cfg.get("test_command") or "descubra pelo README/CI",
         "focus_line": dono.request_text(request) + broken_text(broken)
-                      + (f"- Prioridades do dono do projeto: {repo_cfg['focus']}" if repo_cfg.get("focus") else ""),
+                      + ("" if request or broken or chosen else temas.balance_text(state, repo))
+                      + temas.priority_text(repo_cfg, chosen),
         "avoid": dono.refused_text(state, repo) + avoid_text(state, repo, int(repo_cfg["avoid_last_areas"])),
         "protected_note": "- NÃO altere estes caminhos (mudanças neles são descartadas): "
                           + ", ".join([*ALWAYS_PROTECTED, *protected]),
@@ -435,7 +475,13 @@ def start_cycle(repo_cfg, client, github, state, cycle, dry_run):
 
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp) / "repo"
-        branch, pr = prepare_branch(repo_cfg, state, github, work, base, dry_run)
+        if not dry_run:
+            check_left_behind(repo, github, state)
+        try:
+            branch, pr = prepare_branch(repo_cfg, state, github, work, base, dry_run, may_solve=not dry_run)
+        except conflito.Conflict as e:
+            conflito.start(repo_cfg, client, state, cycle, e, base, private)
+            return True
         # Antes do envio: o commit novo ainda não tem CI, vale o resultado do que já estava lá.
         broken = failing_checks(repo, github, work, branch, base)
         note_ci(state, repo, broken)
@@ -445,8 +491,9 @@ def start_cycle(repo_cfg, client, github, state, cycle, dry_run):
         request = dono.next_request(repo, github, pr, state)
         if request:
             log(f"Atendendo ao seu pedido no PR: {request[1][:200]}")
-        prompt, done = build_prompt(repo_cfg, state, cycle, branch,
-                                    recent_activity(repo, github, work, base, branch), private, broken, request)
+        chosen = None if request or broken else temas.priority(repo_cfg, state)
+        prompt, done = build_prompt(repo_cfg, state, cycle, branch, recent_activity(repo, github, work, base, branch),
+                                    private, broken, request, chosen)
         attachments = []
         if private:
             ctx = build_context(work, int(repo_cfg["max_context_bytes"]), int(repo_cfg["max_file_bytes"]))
@@ -466,22 +513,27 @@ def start_cycle(repo_cfg, client, github, state, cycle, dry_run):
         task_id = client.create_task(prompt, attachments, title, connectors=private)
     log(f"Ciclo {cycle}/{total_label(int(repo_cfg['cycles_total']))}: tarefa Manus {task_id}")
     pendente.note(state, client, repo, task_id, base, private, cycle=cycle,
-                  **({"pedido": request[0]} if request else {}))
+                  **({"pedido": request[0]} if request else {}), **({"prioridade": chosen} if chosen else {}))
     return True
 
 
 def finish_cycle(repo_cfg, pending, task, github, state):
     """Leva o resultado da tarefa até o PR. Devolve o registro, ou levanta Refused se ele não serve."""
+    if pending.get("conflito"):
+        return conflito.finish(repo_cfg, pending, task, github, push)
     repo, cycle, task_id, base = (pending[k] for k in ("repo", "cycle", "task", "base"))
     test_cmd = repo_cfg.get("test_command") or ""
     meta, patch = parse_cycle(task)
     rec = {"title": meta["title"], "area": meta["area"], "next_ideas": meta["next_ideas"]}
+    for key, value in (("beneficio", meta["benefit"]), ("prioridade", pending.get("prioridade"))):
+        if value:
+            rec[key] = value
 
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp) / "repo"
         branch, pr = prepare_branch(repo_cfg, state, github, work, base, dry_run=False)
         mark = f"Tarefa Manus: {task_id}"
-        note = size = ""
+        note = size = careful = ""
         if git(["log", "--fixed-strings", f"--grep={mark}", "--format=%H", "-1"], cwd=work).stdout.strip():
             log("O commit deste ciclo já estava no GitHub; falta só o PR.")
         else:
@@ -492,7 +544,9 @@ def finish_cycle(repo_cfg, pending, task, github, state):
             if dropped:
                 log("Mudanças descartadas (caminhos protegidos ou sobras):", ", ".join(dropped))
             if not files or only_whitespace(work):
-                return {**rec, "result": "sem mudanças"}
+                raise pendente.Refused("sem mudanças", "depois de tirar os caminhos protegidos, as sobras e o que era só "
+                                       "espaço em branco, não restou nenhuma mudança"
+                                       + (f" (descartados: {', '.join(dropped[:10])})" if dropped else ""), rec)
             rec["title"] = rec["title"] or title_from_files(files)
             added, removed = change_size(work)
             rec["linhas"] = f"+{added} −{removed}"
@@ -512,6 +566,10 @@ def finish_cycle(repo_cfg, pending, task, github, state):
             ok, output = run_tests(test_cmd, work)
             if ok is False:
                 raise pendente.Refused("testes falharam", output, rec, patch)
+            notes = worth_checking(work, files)
+            if notes:
+                rec["conferir"] = notes
+                careful = f"⚠️ **Confira com atenção:** este ciclo {' e '.join(notes)}.\n\n"
             size = f"**Tamanho:** {len(files)} arquivo(s), {added} linhas novas e {removed} removidas\n\n"
             note = f"✅ passaram (`{test_cmd}`)" if ok else (
                 f"não rodaram, porque não há comando de teste configurado. Conferi só a sintaxe dos {len(files)} "
@@ -528,10 +586,14 @@ def finish_cycle(repo_cfg, pending, task, github, state):
         spent = credits_used(task)
         comment = (f"### Ciclo {cycle}/{total_label(int(repo_cfg['cycles_total']))}: {rec['title']}\n"
                    + ("**Este ciclo atendeu ao seu pedido.**\n" if pending.get("pedido") else "") +
-                   f"**Área:** {rec['area']}\n\n{meta['summary']}\n\n"
+                   (f"**O que muda para quem usa:** {meta['benefit']}\n\n" if meta["benefit"] else "")
+                   + f"{careful}**Área:** {rec['area']}\n\n{meta['summary']}\n\n"
                    f"{size}<details><summary>Linha de raciocínio ({len(meta['plan'])} passos)</summary>\n\n{plan}"
                    f"\n</details>\n\n**Testes, segundo a Manus:** {meta['tests'] or 'não informou'}\n\n"
-                   + (f"**Testes no agente:** {note}\n\n" if note else "") + f"_Tarefa Manus `{task_id}`"
+                   + (f"**Testes no agente:** {note}\n\n" if note else "")
+                   + ("**Ideias para depois** (para pedir uma, comente `agente: ` e a ideia):\n"
+                      + "\n".join(f"- {i}" for i in meta["next_ideas"]) + "\n\n" if meta["next_ideas"] else "")
+                   + f"_Tarefa Manus `{task_id}`"
                    + (f", {spent} créditos_" if spent is not None else "_"))
         try:
             github.comment(repo, pr["number"], quiet(comment))
@@ -545,10 +607,11 @@ def finish_cycle(repo_cfg, pending, task, github, state):
 def undo_cycles(repo_cfg, github, state):
     """Atende "agente: desfazer 12": tira o commit daquele ciclo do PR. Não usa a Manus nem gasta créditos."""
     repo = repo_cfg["repo"]
-    for request_id, cycle in dono.undo_requests(repo, github, state):
-        log(f"Desfazendo o ciclo {cycle}, como você pediu no PR.")
+    for request_id, cycles in dono.undo_requests(repo, github, state):
+        log(f"Desfazendo o que você pediu no PR (ciclo {', '.join(map(str, cycles))}).")
         try:
-            answer = _undo(repo_cfg, github, state, cycle)
+            # Do mais novo ao mais velho, para um não atrapalhar o outro.
+            answer = "\n\n".join(_undo(repo_cfg, github, state, c) for c in sorted(set(cycles), reverse=True))
         except Exception as e:  # noqa: BLE001
             log(f"Não consegui desfazer agora: {e}")
             continue  # fica para a próxima execução
@@ -570,6 +633,9 @@ def _undo(repo_cfg, github, state, cycle):
                     f"`agente: desfaça a mudança do ciclo {cycle}, que fez...`")
         if git(["log", f"--grep=This reverts commit {found}", "--format=%H", "-1"], cwd=work).stdout.strip():
             return f"O ciclo {cycle} já tinha saído deste PR."
+        if len(git(["show", "-s", "--format=%P", found], cwd=work).stdout.split()) > 1:
+            return (f"O ciclo {cycle} só juntou este PR com o {base}. Isso não dá para desfazer sem perder os outros "
+                    "ciclos.")
         if git(["revert", "--no-edit", found], cwd=work, check=False).returncode != 0:
             return (f"Não dá para tirar só o ciclo {cycle}, porque ciclos depois dele mexeram nas mesmas linhas. Se "
                     f"quiser, peça para a Manus fazer: `agente: remova o que o ciclo {cycle} fez, sem mexer no resto`")
@@ -585,6 +651,8 @@ def _undo(repo_cfg, github, state, cycle):
 
 def fix_request(state, pending):
     """O pedido de correção na mesma tarefa, com o motivo da recusa no lugar de {detail}."""
+    if pending.get("conflito"):
+        return conflito.fix_request()
     branch = (state.get("work_branches") or {}).get(pending["repo"])
     where = f"do branch {branch}" if branch else "do branch de trabalho"
     return ("A sua entrega deste ciclo ainda NÃO entrou no projeto. Motivo: {result}.\n\n{detail}\n\n"
@@ -601,6 +669,9 @@ def record(state, repo_cfg, rec, pending, github):
         dono.tell(rec["repo"], github, state, (
             f"Tentei o seu pedido {dono.MAX_TRIES} vezes e não consegui: {rec['result'].split(':')[0]}.\n\n"
             "Se ainda quiser, escreva de novo com mais detalhes ou divida em partes menores."))
+    if pending.get("conflito") and rec["result"] != "commit":
+        # Não insiste: o próximo ciclo muda de branch.
+        state.setdefault("conflitos", {})[rec["repo"]] = pending["branch"]
     state.setdefault("cycles", {})[rec["repo"]] = rec["cycle"]
     history.add_run(state, rec)
     if rec["result"] == "commit":
@@ -608,11 +679,18 @@ def record(state, repo_cfg, rec, pending, github):
     log(f"Ciclo {rec['cycle']}/{total_label(int(repo_cfg['cycles_total']))} terminou: {rec['result']}")
 
 
-def paused_now(repo, github, state):
-    """O dono pediu pausa depois que esta execução começou? Assim ela não segue por horas."""
-    paused = dono.paused(repo, github, state)
+def listen(repo_cfg, github, state):
+    """Lê os comentários do dono no PR: responde, desfaz ciclos e anota se é para pausar. Não gasta créditos."""
+    repo = repo_cfg["repo"]
+    dono.paused(repo, github, state)
+    undo_cycles(repo_cfg, github, state)
+    dono.answer(repo, github, state, painel.situation(state, {}))
     history.save(state)
-    if paused:
+
+
+def paused_now(state, github):
+    """O dono pediu pausa, no PR ou no config.json, depois que esta execução começou?"""
+    if state.get("pausado_pelo_dono"):
         log('Pausado pelo seu comentário no PR. Para voltar, comente "agente: continuar".')
         return True
     home = os.environ.get("GITHUB_REPOSITORY")  # o repositório do próprio agente, no GitHub Actions
@@ -652,9 +730,9 @@ def run_continuous(repo_cfg, clients, github, cfg, state, dry_run, deadline):
             log("Tempo máximo desta execução atingido. Continua na próxima.")
             break
         if not dry_run:
-            if paused_now(repo, github, state):
+            listen(repo_cfg, github, state)
+            if paused_now(state, github):
                 break
-            undo_cycles(repo_cfg, github, state)
         cycle = counters.get(repo, 0) + 1
         try:
             if not dry_run:
