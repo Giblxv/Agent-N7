@@ -213,6 +213,7 @@ Os testes rodam o agente de verdade contra uma Manus e um GitHub de mentira, na 
 | `manus.py` | API da Manus |
 | `workspace.py` | o que vai para a Manus, o que volta dela e os testes |
 | `sintaxe.py` | confere se os arquivos mudados ainda abrem |
+| `avisar.py` | abre uma issue neste repositório quando algo só anda com você, e a fecha depois |
 | `temas.py` | o rodízio de prioridades e o tipo de cada melhoria |
 | `conflito.py` | conflito entre o branch de trabalho e a `main`, resolvido pela Manus |
 | `dono.py` | seus pedidos em comentários do PR e as melhorias que você recusou |
@@ -249,7 +250,7 @@ O histórico de tarefas fica em `state/history.json`. O agente usa esse históri
 - **Créditos:** a Manus libera 300 créditos grátis todo dia às 9h. O agente roda a cada 15 minutos e vai fazendo tarefas até os créditos acabarem. Uma tarefa costuma gastar algumas dezenas de créditos, mais em repositórios grandes. Para gastar menos por tarefa, diminua `max_context_bytes`. Confira no painel da Manus se as chamadas pela API usam esses créditos diários.
 - **Conectores:** em repositório público, a tarefa roda sem os conectores (e-mail, agenda e outros) ligados na sua conta da Manus, porque ela não precisa deles.
 - **Segurança:** os testes rodam o código gerado sem chaves, senhas ou tokens no ambiente, e caminhos fora do repositório são ignorados. Mesmo assim, revise todo PR antes do merge.
-- **Quando algo precisa de você** (token do GitHub vencido, chave da Manus recusada, repositório arquivado), o aviso aparece no topo do [painel](state/PAINEL.md) e da página da execução. O agente não gasta créditos enquanto isso.
+- **Quando algo precisa de você** (token do GitHub vencido, chave da Manus recusada, repositório arquivado), ele abre uma issue neste repositório citando você, que o GitHub manda por e-mail e para o app do celular, e a fecha quando o problema acaba. O aviso também aparece no topo do [painel](state/PAINEL.md) e da página da execução. O agente não gasta créditos enquanto isso.
 - **O que a Manus recebe:** em repositório privado, e no modo de um PR, o código vai em anexo. Arquivos de senha (`.env`, `*.key`, `credentials.json` e parecidos) ficam de fora.
 - **O que é barrado antes do envio:** chave ou senha escrita no código, arquivo com mais de 25 MB, atalho para fora do projeto, patch que chegou cortado, mudança que mexe em mais de 300 arquivos ou apaga boa parte deles, e mudança que apaga testes (a não ser que você tenha pedido).
 - **Os testes do seu repositório:** o CI do repositório melhorado roda o código que a Manus escreveu, com os segredos que você deu a esse CI. Deixe ali só o que os testes precisam. O agente nunca altera as automações (`.github/workflows/`) e destaca com ⚠️ os ciclos que mudam dependências, trazem arquivo binário ou citam um site novo.

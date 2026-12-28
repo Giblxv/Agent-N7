@@ -21,6 +21,7 @@ from github import GitHub
 from manus import ManusClient
 from registro import log, protect, when
 
+SETUP = ("config.json", "segredo da Manus", "segredo do GitHub")  # sem isto o agente nem começa
 DRY_RUN = os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes")
 
 
@@ -80,6 +81,17 @@ def rest(cfg):
     painel.publish(state, cfg, dt.datetime.now(dt.timezone.utc))
 
 
+def stop(key, text):
+    """Falta algo que só o dono arruma: anota no painel, para ele ser avisado, e encerra."""
+    if not DRY_RUN:
+        state = history.load()
+        for other in SETUP:
+            history.solved(state, other)
+        history.warn(state, key, text)
+        painel.publish(state, {}, dt.datetime.now(dt.timezone.utc))
+    sys.exit(text)
+
+
 def main():
     cfg = settings.run_overrides(settings.load_config())
     if cfg.get("pausado") and not DRY_RUN:
@@ -90,9 +102,10 @@ def main():
     protect(gh_token, *settings.load_keys())
     log(f"{len(keys)} chave(s) da Manus em uso.")
     if not keys and not DRY_RUN:
-        sys.exit("Nenhuma chave da Manus: defina MANUS_API_KEYS ou MANUS_API_KEY_1, MANUS_API_KEY_2, ...")
+        stop("segredo da Manus", "Falta a chave da Manus: crie o segredo MANUS_API_KEYS (ou MANUS_API_KEY_1) neste repositório.")
     if not gh_token:
-        sys.exit("Defina GH_TOKEN com um token do GitHub com acesso aos repositórios.")
+        stop("segredo do GitHub", "Falta o token do GitHub: crie o segredo GH_PAT com um token que tenha acesso aos repositórios "
+                         "do config.json.")
     repos = settings.repos(cfg)
     if not repos:
         sys.exit("Nenhum repositório em config.json")
@@ -100,6 +113,8 @@ def main():
     options = settings.client_options(cfg)
     clients = [ManusClient(k, **options) for k in keys or ["dry-run"]]
     state = history.load()
+    for key in SETUP:
+        history.solved(state, key)
     started = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
     # Um só limite para a execução inteira, com folga para o job do GitHub (350 min) salvar o histórico.
     deadline = time.time() + float(cfg.get("max_run_minutes", 320)) * 60
@@ -119,7 +134,6 @@ if __name__ == "__main__":
     try:
         main()
     except settings.ConfigError as e:
-        painel.annotate(f"Arrume o config.json: {e}")
-        sys.exit(f"Arrume o config.json: {e}")
+        stop("config.json", f"Arrume o config.json: {e}")
     except KeyboardInterrupt:
         sys.exit("Interrompido. Se havia uma tarefa rodando na Manus, a próxima execução busca o resultado.")

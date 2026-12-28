@@ -190,6 +190,44 @@ class WorkflowRodando(Base):
         self.assertEqual([c.split()[0] for c in chamadas], ["sleep", "gh", "sleep", "gh"], saida)
         self.assertIn("repos/eu/agente/actions/workflows/agent.yml/dispatches -f ref=main", chamadas[-1])
 
+    def test_avisa_o_dono_por_issue_uma_vez_e_fecha_quando_resolve(self):
+        gh = self.m.github
+
+        def avisa(avisos):
+            (self.pasta / "state" / "history.json").write_text(json.dumps({"runs": [], "avisos": {
+                k: {"texto": t} for k, t in avisos.items()}}))
+            codigo, saida = self.passo("Avisar o dono", GITHUB_REPOSITORY="eu/agente", GH_TOKEN="t" * 9)
+            self.assertEqual(codigo, 0, saida)
+            return [(i["state"], i["body"]) for i in gh.issues], [texto for _, texto in gh.comentarios]
+
+        self.assertEqual(avisa({}), ([], []))
+        issues, ditos = avisa({"token": "O token vence amanhã, @fulano."})
+        self.assertEqual((len(issues), ditos), (1, []))
+        self.assertIn("@eu, isto só anda com você:\n\n- O token vence amanhã, @\u200bfulano.", issues[0][1])
+        self.assertEqual(avisa({"token": "O token vence hoje."}), (issues, []))  # o mesmo problema não avisa de novo
+        issues, ditos = avisa({"token": "O token vence hoje.", "CI de a/b": "CI quebrado"})
+        self.assertIn("- O token vence hoje.\n- CI quebrado", issues[0][1])
+        self.assertEqual(len(ditos), 1)
+        self.assertNotIn("token", ditos[0])
+        gh.issues[0]["state"] = "closed"  # fechada pelo dono: ele já sabe
+        self.assertEqual(len(avisa({"token": "x", "CI de a/b": "y"})[0]), 1)
+        self.assertEqual(len(avisa({})[1]), 1)
+        self.assertEqual([e for e, _ in avisa({"token": "voltou"})[0]], ["closed", "open"])
+        issues, ditos = avisa({})
+        self.assertEqual([e for e, _ in issues], ["closed", "closed"])
+        self.assertIn("Resolvido", ditos[-1])
+
+    def test_sem_segredo_ou_com_config_errado_o_aviso_sai(self):
+        for env, config, esperado in (({"GH_TOKEN": ""}, None, "crie o segredo GH_PAT"),
+                                      ({"MANUS_API_KEYS": ""}, None, "MANUS_API_KEYS"), ({}, "{", "JSON válido")):
+            if config:
+                (self.pasta / "config.json").write_text(config)
+            codigo, saida = self.passo("Rodar agente", **env)
+            self.assertEqual(codigo, 1, saida)
+            self.passo("Avisar o dono", GITHUB_REPOSITORY="eu/agente", GH_TOKEN="t" * 9)
+            self.assertIn(esperado, self.m.github.issues[-1]["body"])
+            self.assertIn(esperado, (self.pasta / "state" / "PAINEL.md").read_text())
+
     def test_pausado_nao_dispara(self):
         (self.pasta / "config.json").write_text(json.dumps({**self.m.cfg, "pausado": True}))
         codigo, saida = self.passo("Esperar a próxima janela e disparar a próxima execução")

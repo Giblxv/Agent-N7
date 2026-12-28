@@ -41,6 +41,7 @@ jobs:
       queue: max  # quem chega espera a vez; sem isto, o agendamento derruba um Run workflow que está na fila
     permissions:
       contents: write  # salvar o histórico
+      issues: write  # avisar você, neste repositório, quando algo só anda com você
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -91,6 +92,12 @@ jobs:
           TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: bash agent/salvar_estado.sh "https://x-access-token:${TOKEN}@github.com/${REPO}.git"
+
+      - name: Avisar o dono
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python agent/avisar.py
 
       # Patches que a Manus entregou e não entraram no PR: ficam 30 dias no fim da página da execução.
       - name: Guardar entregas recusadas

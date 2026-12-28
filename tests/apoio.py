@@ -214,6 +214,7 @@ class GitHubFalso(Servidor):
         self.linhas = []  # comentários em linhas do código, no formato do GitHub
         self.checks = {}  # sha -> lista de check runs
         self.anotacoes = {}  # id do check run -> lista de anotações
+        self.issues = []  # as do repositório do agente
 
     def confere(self, metodo, rota, params, corpo, status, resposta):
         self.violacoes += contrato.confere_github(metodo, rota, params, corpo, status, resposta)
@@ -250,6 +251,16 @@ class GitHubFalso(Servidor):
             pr = self.prs[int(rota.rsplit("/", 1)[1]) - 1]
             pr.update(corpo)
             return 200, pr
+        if rota.endswith("/issues") and metodo == "GET":
+            return 200, self.issues[::-1]
+        if rota.endswith("/issues"):
+            n = len(self.issues) + 1
+            self.issues.append({"number": n, "state": "open", "html_url": f"https://github.com/x/y/issues/{n}", **corpo})
+            return 201, self.issues[-1]
+        if metodo == "PATCH" and "/issues/" in rota:
+            issue = self.issues[int(rota.rsplit("/", 1)[1]) - 1]
+            issue.update(corpo)
+            return 200, issue
         if rota.endswith("/comments") and metodo == "GET":
             inicio = (int(params.get("page", 1)) - 1) * 100
             return 200, [{"id": i, "author_association": quem, "body": texto}
