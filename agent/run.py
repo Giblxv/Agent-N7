@@ -7,10 +7,11 @@ Nada vai direto para a main. Quando a chave fica sem créditos, passa para a pr�
 """
 import os
 import sys
+import time
 
 import history
 import settings
-from continuous import run_continuous
+from continuous import collect_pending, run_continuous
 from github import GitHub
 from manus import ManusClient
 from registro import log
@@ -55,12 +56,15 @@ def main():
     options = settings.client_options(cfg)
     clients = [ManusClient(k, **options) for k in keys or ["dry-run"]]
     state = history.load()
-    if not DRY_RUN and still_paused(state, clients):
+    # Um só limite para a execução inteira, com folga para o job do GitHub (350 min) salvar o histórico.
+    deadline = time.time() + float(cfg.get("max_run_minutes", 320)) * 60
+    if not DRY_RUN and (not collect_pending(repos, clients, github, state, deadline)
+                        or still_paused(state, clients)):
         return
 
     for repo_cfg in repos:
         if repo_cfg.get("mode") == "continuous":
-            clients = run_continuous(repo_cfg, clients, github, cfg, state, DRY_RUN)
+            clients = run_continuous(repo_cfg, clients, github, cfg, state, DRY_RUN, deadline)
             if not clients:
                 return
     single = [r for r in repos if r.get("mode") != "continuous"]
