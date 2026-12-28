@@ -1,5 +1,6 @@
 """O clone de trabalho: o que vai dele para a Manus, o que a Manus devolve e os testes."""
 import ast
+import fnmatch
 import json
 import os
 import re
@@ -8,7 +9,7 @@ import subprocess
 import tempfile
 import unicodedata
 import warnings
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 try:
     import tomllib  # Python 3.11 ou mais novo
@@ -24,6 +25,7 @@ TEXT_EXT = {
     ".html", ".css", ".scss", ".vue", ".svelte", ".sql", ".json", ".yml", ".yaml",
     ".toml", ".md", ".txt", ".cfg", ".ini", ".gradle", ".xml",
 }
+DATA_EXT = {".json", ".yml", ".yaml", ".toml", ".txt", ".cfg", ".ini", ".xml", ".md"}
 SKIP_DIRS = {".git", "node_modules", "dist", "build", "venv", ".venv", "__pycache__",
              "vendor", ".next", "target", "coverage", ".idea", ".vscode"}
 # Nunca entram num commit do agente, em nenhum repositório. O token do agente nem tem permissão para
@@ -34,37 +36,56 @@ JUNK_FILES = {"changes.patch", "repo_context.txt", "ja_feito.md"}  # arquivos da
 SKIP_FILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "Cargo.lock"}
 
 
+MAX_FILE_MB = 25
+SECRETS = re.compile("|".join([
+    r"gh[pousr]_[A-Za-z0-9]{36}", r"github_pat_[A-Za-z0-9_]{50,}", r"AKIA[0-9A-Z]{16}", r"AIza[0-9A-Za-z_-]{35}",
+    r"xox[baprs]-[0-9A-Za-z-]{20,}", r"sk-[A-Za-z0-9_-]{32,}", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"]))
+
+
+def _is_sensitive(path):
+    name = path.name.lower()
+    return (name.startswith((".env", "id_rsa", "id_ed25519")) or name.endswith((".pem", ".key", ".pfx", ".p12"))
+            or bool(re.search(r"(^|[._-])(secrets?|credentials?|credenciais|senhas?|chaves|tokens?)[._-]", name)
+                    and path.suffix.lower() in DATA_EXT))
+
+
 def build_context(repo_dir, max_bytes, max_file_bytes):
+    """O código em texto para mandar à Manus. Arquivos de senha ficam de fora e chaves soltas viram ***."""
     tree, chunks, used = [], [], 0
     for path in sorted(repo_dir.rglob("*")):
         rel = path.relative_to(repo_dir)
-        if any(p in SKIP_DIRS for p in rel.parts) or path.is_symlink() or not path.is_file():
+        if (any(p in SKIP_DIRS for p in rel.parts) or path.is_symlink() or not path.is_file()
+                or _is_sensitive(path)):
             continue
-        tree.append(str(rel))
         if path.suffix.lower() not in TEXT_EXT or path.name in SKIP_FILES:
+            tree.append(str(rel))
             continue
         size = path.stat().st_size
         if size > max_file_bytes or used + size > max_bytes:
+            tree.append(f"{rel}  [conteúdo não enviado: não coube]")
             continue
         try:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
+            tree.append(f"{rel}  [conteúdo não enviado: não é texto UTF-8]")
             continue
-        chunks.append(f"\n===== FILE: {rel} =====\n{text}")
+        tree.append(str(rel))
+        chunks.append(f"\n===== FILE: {rel} =====\n{SECRETS.sub('***', text)}")
         used += size
     header = "ÁRVORE DE ARQUIVOS:\n" + "\n".join(tree[:3000])
     return header + "\n\nCONTEÚDO:\n" + "".join(chunks)
 
 
 def find_json(text, accept):
-    """Primeiro objeto JSON do texto (num bloco de código ou solto) que passa em accept."""
-    for block in re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S) + [text]:
-        start, end = block.find("{"), block.rfind("}")
-        if start < 0 or end <= start:
-            continue
+    """Primeiro objeto JSON do texto que passa em accept, num bloco de código ou solto no meio de outras coisas."""
+    decoder = json.JSONDecoder(strict=False)  # aceita quebra de linha dentro de um texto
+    end = 0
+    for m in re.finditer(r"\{", text):
+        if m.start() < end:
+            continue  # está dentro de um objeto já lido
         try:
-            data = json.loads(block[start:end + 1])
-        except json.JSONDecodeError:
+            data, end = decoder.raw_decode(text, m.start())
+        except ValueError:
             continue
         if isinstance(data, dict) and accept(data):
             return data
@@ -97,11 +118,22 @@ def write_files(repo_dir, files):
 
 
 def _is_under(path, prefixes):
-    """O caminho é um dos protegidos ou está dentro de um deles? Sem diferenciar maiúsculas nem forma do acento."""
+    """O caminho é um dos protegidos ou está dentro de um deles? Aceita curingas ("*.iss", "docs/**").
+
+    Não diferencia maiúsculas nem a forma do acento."""
     def norm(p):
         return unicodedata.normalize("NFC", p).casefold().strip("/")
     path = norm(path)
-    return any(path == norm(p) or path.startswith(norm(p) + "/") for p in prefixes if norm(p))
+    parents = [path, *(str(p) for p in PurePosixPath(path).parents if str(p) != ".")]
+    for prefix in filter(None, map(norm, prefixes)):
+        if any(c in prefix for c in "*?["):
+            # Como no .gitignore: sem barra, o curinga vale para o nome em qualquer pasta.
+            names = parents if "/" in prefix else [p.rsplit("/", 1)[-1] for p in parents]
+            if any(fnmatch.fnmatchcase(name, prefix) for name in names):
+                return True
+        elif prefix in parents:
+            return True
+    return False
 
 
 def _is_junk(path):
@@ -128,6 +160,23 @@ def stage_changes(repo_dir, protected):
             git(["--literal-pathspecs", "rm", "-q", "-f", "--cached", "--", path], cwd=repo_dir)
             (Path(repo_dir) / path).unlink(missing_ok=True)
     return kept, dropped
+
+
+def change_size(repo_dir):
+    """(linhas novas, linhas removidas) do commit preparado, sem contar as que só mudaram de espaço."""
+    out = git(["diff", "--cached", "--numstat", "-w", "--no-renames"], cwd=repo_dir).stdout
+    rows = [line.split("\t")[:2] for line in out.splitlines()]
+    return sum(int(a) for a, _ in rows if a.isdigit()), sum(int(d) for _, d in rows if d.isdigit())
+
+
+def only_whitespace(repo_dir):
+    """A mudança inteira é só de espaços e linhas em branco? Em Python o recuo é código, então não conta."""
+    out = git(["diff", "--cached", "--raw", "--no-renames", "-z"], cwd=repo_dir).stdout.split("\0")
+    entries = list(zip(out[0::2], out[1::2]))
+    if any(info.split()[-1] != "M" or info.split()[0].lstrip(":") != info.split()[1] or path.endswith(
+            (".py", ".yml", ".yaml", ".md")) for info, path in entries):
+        return False
+    return git(["diff", "--cached", "-w", "--ignore-blank-lines", "--quiet"], cwd=repo_dir, check=False).returncode == 0
 
 
 def deletes_too_much(repo_dir):
@@ -196,12 +245,6 @@ def check_syntax(repo_dir, paths):
         elif path.endswith(".toml") and old is not None and _is_toml(old) and not _is_toml(new):
             problems.append(f"{path}: TOML inválido")
     return problems
-
-
-MAX_FILE_MB = 25
-SECRETS = re.compile("|".join([
-    r"gh[pousr]_[A-Za-z0-9]{36}", r"github_pat_[A-Za-z0-9_]{50,}", r"AKIA[0-9A-Z]{16}", r"AIza[0-9A-Za-z_-]{35}",
-    r"xox[baprs]-[0-9A-Za-z-]{20,}", r"sk-[A-Za-z0-9_-]{32,}", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"]))
 
 
 def check_content(repo_dir, paths):

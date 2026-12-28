@@ -20,7 +20,10 @@ def _find_patch(text):
 
 
 def _find_meta(text):
-    return find_json(text, lambda d: "title" in d or "plan" in d or "files" in d)
+    # O patch pode trazer JSON do próprio projeto: procura fora dele, e primeiro pelo formato completo.
+    text = re.sub(r"^```diff\s*\n.*?^```", "", text, flags=re.S | re.M)
+    return (find_json(text, lambda d: "title" in d and ("plan" in d or "summary" in d or "files" in d))
+            or find_json(text, lambda d: "title" in d or "plan" in d or "files" in d))
 
 
 def parse_cycle(task):
@@ -43,7 +46,7 @@ def parse_cycle(task):
             continue
         if patch is None:
             patch = body if body.lstrip().startswith("diff --git") else _find_patch(body)
-        if meta is None:
+        if meta is None and not low.endswith((".patch", ".diff")):
             meta = _find_meta(body)
     for t in reversed(texts):
         if meta is None:
@@ -51,7 +54,7 @@ def parse_cycle(task):
         if patch is None:
             patch = _find_patch(t)
     if meta is None:
-        meta = {"title": "Ciclo automático", "summary": "\n".join(texts)[-3000:]}
+        meta = {"title": "", "summary": "\n".join(texts)[-3000:]}
     if patch is None:
         log(f"Nenhum patch encontrado. {len(texts)} texto(s), {len(files)} arquivo(s): "
             f"{[n for n, _ in files][:10]}")
@@ -78,6 +81,12 @@ def clean_meta(meta):
             "summary": text(meta.get("summary"), 6000), "tests": text(meta.get("tests"), 2000),
             "plan": items(meta.get("plan"), 500)[:60], "next_ideas": items(meta.get("next_ideas"), 200)[:5],
             "files": meta.get("files")}
+
+
+def title_from_files(files):
+    """Um nome para o ciclo que veio sem título."""
+    names = [f.rsplit("/", 1)[-1] for f in files]
+    return "Mudanças em " + ", ".join(names[:3]) + (f" e mais {len(names) - 3}" if len(names) > 3 else "")
 
 
 def quiet(text):

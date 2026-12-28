@@ -55,10 +55,14 @@ def load_config():
     if not isinstance(cfg.get("repos"), list):
         raise ConfigError('falta a lista "repos", com os repositórios no formato "dono/nome".')
     _check(cfg, "")
+    seen = set()
     for repo in cfg["repos"]:
         name = repo.get("repo") if isinstance(repo, dict) else repo
         if not isinstance(name, str) or not re.fullmatch(r"[\w.-]+/[\w.-]+", name):
             raise ConfigError(f'repositório inválido em "repos": {name!r}. Use "dono/nome".')
+        if name.lower() in seen:
+            raise ConfigError(f"{name} aparece duas vezes em \"repos\". Deixe só uma.")
+        seen.add(name.lower())
         if isinstance(repo, dict):
             _check(repo, f"{name}: ")
     return cfg
@@ -75,6 +79,9 @@ def _check(options, where):
             raise ConfigError(f'{where}"{key}" precisa ser true ou false, sem aspas. Está {value!r}.')
         if key == "protected_paths" and not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
             raise ConfigError(f'{where}"protected_paths" precisa ser uma lista de caminhos entre aspas.')
+        if key == "skills" and not (isinstance(value, dict) and set(value) <= {"force", "enable"} and all(
+                isinstance(v, list) and all(isinstance(n, str) for n in v) for v in value.values())):
+            raise ConfigError(f'{where}"skills" precisa ter só as listas "force" e "enable", com nomes entre aspas.')
         known = NUMBERS | TEXTS | FLAGS | OTHERS
         if key not in known:
             close = difflib.get_close_matches(key, known, 1)

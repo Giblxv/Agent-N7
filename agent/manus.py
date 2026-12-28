@@ -41,6 +41,10 @@ class KeyRejected(CreditsExhausted):
     """A chave é inválida ou não tem permissão: passa para a próxima, como quando faltam créditos."""
 
 
+class TaskFailed(ManusError):
+    """A tarefa parou com um erro interno da Manus. Às vezes basta pedir para ela continuar."""
+
+
 class TaskPending(ManusError):
     """O tempo da execução acabou com a tarefa ainda rodando na Manus: a próxima execução busca o resultado."""
 
@@ -227,6 +231,7 @@ class ManusClient:
             "agent_profile": self.agent_profile,
             "interactive_mode": False,
             "hide_in_task_list": False,
+            "locale": "pt-BR",
         }
         if title:
             payload["title"] = title
@@ -327,7 +332,11 @@ class ManusClient:
                     err = " | ".join(e for e in errors if e)[:500]
                     if _looks_like_no_credits(err):
                         raise CreditsExhausted(f"Tarefa {task_id} parou por créditos: {err}")
-                    raise ManusError(f"Tarefa {task_id} terminou com status {status}: {err}")
+                    if followup and not _answered(task["messages"]) and now - start < 15 * POLL_S:
+                        time.sleep(POLL_S)  # o pedido para continuar ainda não chegou ao status
+                        continue
+                    kind = TaskFailed if status == "error" else ManusError
+                    raise kind(f"Tarefa {task_id} terminou com status {status}: {err}")
                 late = now - created > timeout_s
                 if late or (waiting_since and now - waiting_since > 6 * POLL_S):
                     log(f"Manus: parando a tarefa {task_id}: "
@@ -360,6 +369,12 @@ def _answered(messages):
     """Há resposta da Manus depois da última mensagem do agente?"""
     kinds = [m.get("type") for m in messages if m.get("type") in ("user_message", "assistant_message")]
     return bool(kinds) and kinds[-1] == "assistant_message"
+
+
+def stopped_by_user(task):
+    """O dono parou a tarefa no site ou no app da Manus?"""
+    kinds = [m.get("type") for m in task.get("messages") or [] if m.get("type") != "status_update"]
+    return bool(kinds) and kinds[-1] == "user_stop"
 
 
 def _norm(name):
