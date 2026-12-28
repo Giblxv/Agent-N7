@@ -1,6 +1,12 @@
 """Linha de log com hora e a lista do que nunca pode aparecer num texto que sai daqui."""
 import datetime as dt
 import re
+import sys
+
+for _stream in (sys.stdout, sys.stderr):
+    # Num terminal do Windows, um símbolo que ele não conhece vira "?" em vez de derrubar o agente.
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(errors="replace")
 
 BRASILIA = dt.timezone(dt.timedelta(hours=-3))  # sem horário de verão desde 2019
 _secrets = set()

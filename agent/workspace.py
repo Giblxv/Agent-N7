@@ -10,6 +10,11 @@ import unicodedata
 import warnings
 from pathlib import Path
 
+try:
+    import tomllib  # Python 3.11 ou mais novo
+except ImportError:
+    tomllib = None
+
 from github import git
 from registro import log
 
@@ -180,13 +185,45 @@ def check_syntax(repo_dir, paths):
         old = old.stdout if old.returncode == 0 else None
         if _has_conflict(new) and not (old and _has_conflict(old)):
             problems.append(f"{path}: marcas de conflito")
+        elif old and old.strip() and not new.strip():
+            problems.append(f"{path}: o arquivo ficou vazio")
         elif path.endswith((".py", ".pyw")):
             error = _python_error(new, path)
             if error and (old is None or not _python_error(old, path)):
                 problems.append(error)
         elif path.endswith(".json") and old is not None and _is_json(old) and not _is_json(new):
             problems.append(f"{path}: JSON inválido")
+        elif path.endswith(".toml") and old is not None and _is_toml(old) and not _is_toml(new):
+            problems.append(f"{path}: TOML inválido")
     return problems
+
+
+MAX_FILE_MB = 25
+SECRETS = re.compile("|".join([
+    r"gh[pousr]_[A-Za-z0-9]{36}", r"github_pat_[A-Za-z0-9_]{50,}", r"AKIA[0-9A-Z]{16}", r"AIza[0-9A-Za-z_-]{35}",
+    r"xox[baprs]-[0-9A-Za-z-]{20,}", r"sk-[A-Za-z0-9_-]{32,}", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"]))
+
+
+def check_content(repo_dir, paths):
+    """O que o GitHub recusaria ou que não pode ir para um repositório: credencial, arquivo enorme, atalho para fora."""
+    problems = []
+    root = Path(repo_dir).resolve()
+    for path in paths:
+        full = Path(repo_dir) / path
+        if full.is_symlink():
+            if root not in full.resolve().parents:
+                problems.append(f"{path}: atalho para fora do projeto")
+        elif full.is_file() and full.stat().st_size > MAX_FILE_MB * 2 ** 20:
+            problems.append(f"{path}: arquivo com mais de {MAX_FILE_MB} MB")
+    diff = git(["diff", "--cached", "--no-color", "--no-ext-diff", "-U0"], cwd=repo_dir).stdout
+    name = "?"
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            name = line[6:]
+        elif line.startswith("+") and SECRETS.search(line):
+            problems.append(f"{name}: parece haver uma chave ou senha de verdade escrita no código. Se for só um "
+                            "exemplo para teste, monte o valor em tempo de execução")
+    return list(dict.fromkeys(problems))
 
 
 def _has_conflict(data):
@@ -211,11 +248,33 @@ def _is_json(data):
     return True
 
 
+def _is_toml(data):
+    if tomllib is None:
+        return True
+    try:
+        tomllib.loads(data.decode("utf-8"))
+    except ValueError:
+        return False
+    return True
+
+
 def _safe_env():
     """O código testado veio da Manus: ele não vê chaves, senhas nem os arquivos de controle do GitHub Actions."""
     secret = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL|(^|_)PAT($|_)", re.I)
     return {k: v for k, v in os.environ.items()
             if not secret.search(k) and not k.startswith(("MANUS_", "GH_", "GITHUB_", "ACTIONS_", "RUNNER_"))}
+
+
+def _kill_tree(proc):
+    """Encerra tudo o que os testes deixaram rodando."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, check=False)
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    proc.wait()
 
 
 def run_tests(cmd, cwd, timeout_s=1800):
@@ -231,11 +290,7 @@ def run_tests(cmd, cwd, timeout_s=1800):
         except subprocess.TimeoutExpired:
             code = None
         finally:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)  # encerra tudo o que os testes deixaram rodando
-            except OSError:
-                pass
-            proc.wait()
+            _kill_tree(proc)
         if code is None:
             return False, f"testes passaram do tempo limite ({timeout_s // 60} min)"
         out.seek(max(0, out.seek(0, 2) - 3000))

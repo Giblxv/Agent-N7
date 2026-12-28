@@ -9,12 +9,12 @@ from pathlib import Path
 
 import history
 import pendente
-from github import git, git_network
-from manus import CreditsExhausted, ManusError, download, extract_outputs, file_attachment
+from github import GitHubDenied, git, git_network
+from manus import CreditsExhausted, download, extract_outputs, file_attachment
 from registro import BRASILIA, clean, log, when
 from resposta import quiet
-from workspace import (build_context, check_syntax, deletes_too_much, find_json, run_tests, stage_changes,
-                       write_files)
+from workspace import (build_context, check_content, check_syntax, deletes_too_much, find_json, run_tests,
+                       stage_changes, write_files)
 
 PROMPT = """Você é um engenheiro de software sênior revisando o repositório GitHub "{repo}".
 O arquivo anexo "repo_context.txt" contém a árvore de arquivos e o código-fonte.
@@ -59,7 +59,7 @@ def parse_changes(task):
         data = find_json(text, lambda d: isinstance(d.get("files"), list))
         if data:
             return data
-    raise ManusError("Não encontrei o JSON de mudanças na resposta da Manus")
+    return None
 
 
 def start(repo_cfg, client, github, cfg, state, dry_run):
@@ -68,7 +68,7 @@ def start(repo_cfg, client, github, cfg, state, dry_run):
     max_files = int(repo_cfg.get("max_files", repo_cfg["max_files_per_task"]))
     if not dry_run:
         client.check_credits()
-    info = github.api("GET", f"/repos/{repo}")
+    info = github.repo_info(repo)
 
     with tempfile.TemporaryDirectory() as tmp:
         repo_dir = Path(tmp) / "repo"
@@ -98,6 +98,9 @@ def deliver(repo_cfg, pending, task, github, state):
     repo, task_id, base = pending["repo"], pending["task"], pending["base"]
     max_files = int(repo_cfg.get("max_files", repo_cfg["max_files_per_task"]))
     changes = parse_changes(task)
+    if not changes:
+        raise pendente.Refused("sem mudanças legíveis", "não encontrei na resposta o bloco ```json com a lista "
+                               '"files" (caminho, ação e conteúdo completo de cada arquivo)', {})
     branch = f"manus/{task_id}"
     owner = repo.split("/")[0]
     opened = github.api("GET", f"/repos/{repo}/pulls?state=all&head={owner}:{branch}")
@@ -117,6 +120,9 @@ def deliver(repo_cfg, pending, task, github, state):
             return {"result": "sem mudanças"}
         title = " ".join(str(changes.get("title") or "Melhorias automáticas").split())[:120]
         rec = {"title": title}
+        problems = check_content(repo_dir, files)
+        if problems:
+            raise pendente.Refused("conteúdo recusado", "; ".join(problems[:10]), rec)
         problems = check_syntax(repo_dir, files)
         if problems:
             raise pendente.Refused("erro de sintaxe", "; ".join(problems[:10]), rec)
@@ -148,11 +154,17 @@ def deliver(repo_cfg, pending, task, github, state):
         return {**rec, "pr": pr.get("html_url"), "result": "pr aberto"}
 
 
+def fix_request(state, pending):
+    return ("A sua entrega ainda NÃO entrou no projeto. Motivo: {result}.\n\n{detail}\n\n"
+            "Corrija nesta mesma tarefa, gastando o mínimo, e responda SOMENTE com o bloco ```json completo no mesmo "
+            "formato pedido no começo, com todos os arquivos da mudança.")
+
+
 def today():
     return dt.datetime.now(BRASILIA).date()
 
 
-def record(state, repo_cfg, rec):
+def record(state, repo_cfg, rec, pending=None):
     history.add_run(state, rec)
     log(f"{rec['repo']} terminou: {rec['result']}")
 
@@ -183,9 +195,10 @@ def run_queue(repos, clients, github, cfg, state, dry_run, deadline):
             repo_cfg = queue[qi]
             log(f"Chave #{ki + 1} -> {repo_cfg['repo']}")
             try:
-                rec = None
+                rec = pending = None
                 if start(repo_cfg, client, github, cfg, state, dry_run):
-                    rec = pendente.finish(repo_cfg, client, github, state, deadline, deliver)
+                    pending = state["pendente"]
+                    rec = pendente.finish(repo_cfg, client, github, state, deadline, deliver, fix_request)
                     if rec is None:
                         return
             except CreditsExhausted as e:
@@ -193,11 +206,15 @@ def run_queue(repos, clients, github, cfg, state, dry_run, deadline):
                 if ki + 1 < len(clients):
                     log(f"Trocando para a chave #{ki + 2}.")
                 break  # a próxima chave tenta o mesmo repositório
+            except GitHubDenied as e:
+                history.warn(state, repo_cfg["repo"], str(e))
             except Exception as e:  # noqa: BLE001
-                rec = {"repo": repo_cfg["repo"], "result": f"erro: {str(e)[:300]}"}
+                # Nada foi pago: o repositório continua na fila de hoje e a próxima execução tenta de novo.
+                log(f"Não consegui começar {repo_cfg['repo']}: {e}")
+                history.retry_later(state)
             qi += 1
             if rec:
-                record(state, repo_cfg, rec)
+                record(state, repo_cfg, rec, pending)
     if not dry_run and qi < len(queue):
         until = history.pause_until_reset(state, cfg, [c.next_refresh for c in clients])
         log(f"Os outros repositórios ficam para {when(until)}.")

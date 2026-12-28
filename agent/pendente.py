@@ -7,7 +7,7 @@ import re
 import time
 
 import history
-from manus import CreditsExhausted, ManusError, TaskPending, download, extract_outputs
+from manus import CreditsExhausted, ManusError, TaskPending, credits_used, download, extract_outputs
 from registro import clean, log
 from settings import ROOT
 
@@ -42,6 +42,11 @@ def note(state, client, repo, task_id, base, private, **extra):
     log(f"  skills: {', '.join(used)}" if used else "  skills: nenhuma (só as padrão da conta)")
     state["pendente"] = {"repo": repo, **extra, "task": task_id, "base": base, "privado": bool(private),
                          "skills": used, "inicio": int(time.time()), "tentativas": 0}
+    # Se deu para criar a tarefa, o que travava o agente passou.
+    for key in ("esperar_ate", "parado_desde"):
+        state.pop(key, None)
+    history.solved(state, repo)
+    history.solved(state, "Manus")
     history.save(state)
 
 
@@ -56,7 +61,7 @@ def finish(repo_cfg, client, github, state, deadline, deliver, fix_request=None)
     while True:
         try:
             task = client.wait(pending["task"], timeout, deadline, followup=bool(pending.get("correcao")))
-            spent = _credits_used(task)
+            spent = credits_used(task)
             if spent is not None:
                 rec["credits"] = spent
             rec.update(deliver(repo_cfg, pending, task, github, state))
@@ -134,18 +139,6 @@ def _keep_answer(pending, task):
         log("Não consegui guardar a entrega:", e)
 
 
-def _credits_used(task):
-    """Créditos gastos pela tarefa (campo credit_usage do task.detail), se vier um número."""
-    cu = task.get("credit_usage")
-    if isinstance(cu, (int, float)):
-        return cu
-    if isinstance(cu, dict):
-        for k in ("total", "total_credits", "credits", "used", "amount"):
-            if isinstance(cu.get(k), (int, float)):
-                return cu[k]
-    return None
-
-
 def collect(repos, clients, github, state, deadline, modes):
     """Busca o resultado de uma tarefa que a execução anterior deixou rodando. Ela já está paga, então vale
     mesmo sem créditos. Devolve False se ela ainda não terminou.
@@ -165,7 +158,7 @@ def collect(repos, clients, github, state, deadline, modes):
     rec = finish(repo_cfg, _owner_of(pending["task"], clients), github, state, deadline, deliver, fix_request)
     if rec is None:
         return False
-    record(state, repo_cfg, rec)
+    record(state, repo_cfg, rec, pending)
     return True
 
 
