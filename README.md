@@ -10,6 +10,8 @@ Todo dia o agente roda sozinho no GitHub Actions (de graça) e faz o seguinte:
 
 Nada vai direto para a `main`. Você revisa cada PR e decide se faz merge.
 
+**Acompanhe pelo [painel](state/PAINEL.md):** ele mostra se o agente está trabalhando ou em pausa, os últimos ciclos, o que entrou e quantos créditos cada um gastou. A página de cada execução, em **Actions**, traz o resumo do que ela fez.
+
 ## Configuração (5 minutos)
 
 ### 1. Chaves da Manus
@@ -50,10 +52,12 @@ Edite o `config.json`:
 | `max_files_per_task` | limite de arquivos alterados por PR |
 | `max_context_bytes` | quanto código é enviado à Manus (mais código gasta mais créditos) |
 | `draft_prs` | abre os PRs como rascunho |
+| `second_chance` | quando a entrega não serve (sem patch, patch que não aplica, erro de sintaxe, testes quebrados), pede a correção uma vez na mesma tarefa, o que gasta bem menos que um ciclo novo (padrão: `true`) |
 
 ### 4. Teste
 Vá em **Actions → Agente N7 (Manus) → Run workflow**.
 - Com **dry_run** marcado, ele só mostra o prompt e não gasta créditos.
+- Em **foco**, escreva o que quer melhorado agora (vale só para esta execução). Em **ciclos**, quantos fazer.
 - Sem dry_run, faz o trabalho de verdade.
 
 Depois disso, ele roda sozinho **a cada 15 minutos, sem data para parar**. Cada execução trabalha até os créditos acabarem. Quando todas as chaves ficam sem créditos, as execuções seguintes terminam na hora até a hora em que a Manus diz que renova os créditos. Se ela não informar, vale 9h de Brasília (`credits_reset_hour_utc`: 12). O agente usa uma chave até ela ficar sem créditos e então passa para a próxima. Só entra em pausa quando **todas** as chaves ficam sem créditos. Durante a pausa, cada execução consulta o saldo das chaves, o que não gasta créditos. Se alguma chave recebeu créditos antes do horário (renovação em outro horário, compra ou virada do mês), o agente volta a trabalhar na hora. Antes de cada ciclo, o saldo da chave também é conferido: chave vazia é pulada sem clonar o repositório. O histórico guarda quantos créditos cada ciclo gastou. Depois de 5 falhas seguidas (`max_failures_in_row`), a execução termina e a próxima recomeça em cerca de 2 minutos, sem pausa longa. Para mudar o horário, edite o `cron` em `.github/workflows/agent.yml`.
@@ -80,7 +84,9 @@ Cada ciclo é uma tarefa da Manus:
 
 O agente aplica o patch no branch `manus/evolucao`, faz commit e push, e o próximo ciclo começa **a partir do resultado do anterior**.
 
-Todos os ciclos se acumulam em **um único Pull Request**. Cada ciclo vira um commit e um comentário no PR com a área trabalhada, o resumo e os 15 passos. Quando você fizer o merge, o agente começa um branch novo a partir da `main`.
+Se o CI do PR estiver quebrado, o ciclo seguinte conserta isso antes de qualquer melhoria nova.
+
+Todos os ciclos se acumulam em **um único Pull Request**. A descrição dele lista o que já entrou. Cada ciclo vira um commit e um comentário no PR com a área trabalhada, o resumo e os 15 passos. Quando você fizer o merge, o agente começa um branch novo a partir da `main`.
 
 Os ciclos rodam um atrás do outro até acontecer uma destas coisas:
 - os créditos de todas as chaves acabarem;
@@ -94,7 +100,7 @@ Com `cycles_total` em 0, os ciclos não têm fim. Para parar depois de um númer
 
 **Testes:** por padrão, os testes são rodados pela própria Manus e pelo CI do repositório no PR. O agente confere só a sintaxe dos arquivos mudados, sem executar nada, e diz isso no comentário do PR. Um ciclo com erro de sintaxe é descartado. Usar `test_command` no modo contínuo roda o código gerado no runner do GitHub Actions, que também tem as suas chaves. Só ative se confiar no resultado.
 
-**Nada pago se perde.** Assim que a tarefa é criada, o agente a anota em `state/history.json` (`pendente`). Quedas de rede da Manus ou do GitHub são tentadas de novo. Se a execução acabar no meio, a próxima busca o resultado da mesma tarefa, mesmo com os créditos zerados. Uma tarefa que passa de `task_timeout_minutes`, ou que para para fazer uma pergunta, é encerrada para não gastar mais, e o agente aproveita o que ela já entregou.
+**Nada pago se perde.** Assim que a tarefa é criada, o agente a anota em `state/history.json` (`pendente`). Quedas de rede da Manus ou do GitHub são tentadas de novo. Se a execução acabar no meio, a próxima busca o resultado da mesma tarefa, mesmo com os créditos zerados. Uma tarefa que passa de `task_timeout_minutes`, ou que para para fazer uma pergunta, é encerrada para não gastar mais, e o agente aproveita o que ela já entregou. Um patch que não entrou no PR fica guardado por 30 dias em **Artifacts**, no fim da página da execução (só para repositórios públicos).
 
 **Branch em conflito.** Se o branch de trabalho não combina mais com a `main` (por exemplo, porque o trabalho dele já entrou por outro PR), o agente não insiste nele. Ele comenta no PR antigo e continua num branch novo a partir da `main` (`manus/evolucao-AAAAMMDD-HHMM`), que ganha um PR próprio. O nome do branch em uso fica em `state/history.json` (`work_branches`). O PR antigo fica aberto para você fechar ou aproveitar.
 
@@ -122,7 +128,7 @@ As skills precisam estar importadas na conta de **cada** chave. No site da Manus
 
 O agente procura as skills pelo nome em cada conta (`skill.list`). Skills que a conta não tem são ignoradas, então nada quebra antes da importação. Se a Manus recusar a tarefa por causa das skills, o agente tenta de novo sem elas. O log de cada ciclo mostra a linha `skills: ...`, e o histórico guarda quais foram usadas.
 
-Para conferir sem gastar créditos, rode o workflow com **diagnostico** marcado: o log lista as skills de cada chave e avisa quais das configuradas não foram encontradas.
+Para conferir sem gastar créditos, rode o workflow com **diagnostico** marcado: o log mostra o saldo e a hora da renovação, lista as skills de cada chave e avisa quais das configuradas não foram encontradas.
 
 ## Rodar no seu computador
 
@@ -153,6 +159,10 @@ Os testes rodam o agente de verdade contra uma Manus e um GitHub de mentira, na 
 | `github.py` | API, clone e envio. O token do GitHub não sai deste arquivo |
 | `manus.py` | API da Manus |
 | `workspace.py` | o que vai para a Manus, o que volta dela e os testes |
+| `resposta.py` | lê o que a Manus respondeu num ciclo |
+| `pendente.py` | a tarefa já paga: retomada, correção e entrega recusada |
+| `painel.py` | `state/PAINEL.md` e o resumo de cada execução |
+| `salvar_estado.sh` | leva `state/` para a `main` no fim da execução |
 | `next_run.py` | quanto o workflow espera até a próxima execução |
 | `diagnose.py` | diagnóstico sem gastar créditos |
 
@@ -180,5 +190,6 @@ O histórico de tarefas fica em `state/history.json`. O agente usa esse históri
 
 ## Observações
 - **Créditos:** a Manus libera 300 créditos grátis todo dia às 9h. O agente roda a cada 15 minutos e vai fazendo tarefas até os créditos acabarem. Uma tarefa costuma gastar algumas dezenas de créditos, mais em repositórios grandes. Para gastar menos por tarefa, diminua `max_context_bytes`. Confira no painel da Manus se as chamadas pela API usam esses créditos diários.
+- **Conectores:** em repositório público, a tarefa roda sem os conectores (e-mail, agenda e outros) ligados na sua conta da Manus, porque ela não precisa deles.
 - **Segurança:** os testes rodam o código gerado sem chaves, senhas ou tokens no ambiente, e caminhos fora do repositório são ignorados. Mesmo assim, revise todo PR antes do merge.
 - **Uma conta só:** o `max_keys` do `config.json` limita quantas chaves o agente usa, na ordem dos segredos. Hoje é `1`: ele usa só a primeira chave e ignora as outras. A conta grátis tem um teto de 1.500 créditos diários por mês, que zera no dia 1, e a Manus recomenda não manter várias contas.
