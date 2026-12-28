@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 
-from registro import log
+from registro import clean, log
 from settings import ROOT
 
 STATE_PATH = ROOT / "state" / "history.json"
@@ -44,16 +44,25 @@ def save(state):
     state["runs"] = state["runs"][-200:]
     # Grava ao lado e troca de uma vez: uma execução morta no meio não deixa o arquivo pela metade.
     tmp = STATE_PATH.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.write_text(clean(json.dumps(state, indent=2, ensure_ascii=False)), encoding="utf-8")
     os.replace(tmp, STATE_PATH)
 
 
 def add_run(state, record):
-    state["runs"].append({**record, "date": dt.datetime.now().isoformat(timespec="seconds")})
+    state["runs"].append({**record, "date": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")})
     save(state)
 
 
-def pause_until_reset(state, cfg, renew_at=()):
+def run_time(record):
+    """Quando o registro foi gravado, ou None. Os antigos não dizem o fuso: eram UTC."""
+    try:
+        when = dt.datetime.fromisoformat(record["date"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=dt.timezone.utc)
+
+
+def pause_until_reset(state, cfg, renew_at=(), reason="sem créditos"):
     """Pausa até a Manus renovar os créditos: na hora que ela informou (renew_at, em segundos) ou,
     sem essa informação, no horário padrão (12:00 UTC = 9h em Brasília). Nunca mais de 24 horas."""
     now = dt.datetime.now(dt.timezone.utc)
@@ -64,6 +73,7 @@ def pause_until_reset(state, cfg, renew_at=()):
     if known:
         until = min(dt.datetime.fromtimestamp(min(known), dt.timezone.utc), now + dt.timedelta(days=1))
     state["sem_creditos_ate"] = until.isoformat(timespec="minutes")
+    state["motivo_pausa"] = reason
     save(state)
     return until
 
@@ -78,3 +88,4 @@ def paused_until(state):
 
 def end_pause(state):
     state.pop("sem_creditos_ate", None)
+    state.pop("motivo_pausa", None)

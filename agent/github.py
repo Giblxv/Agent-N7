@@ -2,12 +2,13 @@
 import http.client
 import json
 import os
-import re
 import shutil
 import subprocess
 import time
 import urllib.error
 import urllib.request
+
+from registro import clean
 
 API_URL = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
 RETRY_S = float(os.environ.get("AGENT_RETRY_SECONDS", 5))
@@ -18,11 +19,6 @@ NETWORK_ERRORS = ("could not resolve", "could not connect", "failed to connect",
                   "rpc failed", "gnutls", "ssl", "tempo limite")
 
 
-def mask(text):
-    """Tira o token de um texto antes de ele ir para o log ou para o histórico (que é público)."""
-    return re.sub(r"x-access-token:[^@\s]+@", "x-access-token:***@", text or "")
-
-
 def git(args, cwd=None, check=True, binary=False):
     """Roda o git sem nunca parar para pedir senha. binary=True devolve a saída em bytes."""
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
@@ -30,11 +26,11 @@ def git(args, cwd=None, check=True, binary=False):
         r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, env=env, timeout=GIT_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         r = subprocess.CompletedProcess(["git"], 124, b"", b"tempo limite do git esgotado")
-    r.stderr = mask(r.stderr.decode(errors="replace"))
+    r.stderr = clean(r.stderr.decode(errors="replace"))
     if not binary:
         r.stdout = r.stdout.decode(errors="replace")
     if check and r.returncode != 0:
-        raise RuntimeError(f"git {args[0]} falhou: {(r.stderr or mask(str(r.stdout)))[:400]}")
+        raise RuntimeError(f"git {args[0]} falhou: {(r.stderr or clean(str(r.stdout)))[:400]}")
     return r
 
 
@@ -73,7 +69,7 @@ class GitHub:
                     return json.loads(r.read().decode() or "{}")
             except urllib.error.HTTPError as e:
                 body = e.read().decode(errors="replace")
-                error = RuntimeError(f"GitHub {method} {path}: HTTP {e.code} {body[:400]}")
+                error = RuntimeError(f"GitHub {method} {path}: HTTP {e.code} {clean(body)[:400]}")
                 transient = e.code >= 500 or e.code == 429 or (e.code == 403 and "rate limit" in body.lower())
             except (OSError, http.client.HTTPException) as e:
                 error = RuntimeError(f"GitHub {method} {path}: sem resposta ({e or type(e).__name__})")
@@ -98,7 +94,7 @@ class GitHub:
 
     def open_pr(self, repo, title, body, head, base, draft):
         """Abre o PR. Numa falha passageira tenta de novo, sem abrir dois: antes procura o que já exista."""
-        payload = {"title": title, "head": head, "base": base, "body": body, "draft": bool(draft)}
+        payload = {"title": clean(title), "head": head, "base": base, "body": clean(body), "draft": bool(draft)}
         for attempt in range(1, 4):
             try:
                 return self.api("POST", f"/repos/{repo}/pulls", payload)
@@ -111,4 +107,4 @@ class GitHub:
                     raise
 
     def comment(self, repo, number, body):
-        self.api("POST", f"/repos/{repo}/issues/{number}/comments", {"body": body})
+        self.api("POST", f"/repos/{repo}/issues/{number}/comments", {"body": clean(body)})
