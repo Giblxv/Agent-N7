@@ -52,6 +52,8 @@ jobs:
           python-version: "3.12"
 
       - name: Rodar agente
+        # Menos que o limite do job: se este passo estourar, os seguintes ainda salvam o histórico.
+        timeout-minutes: 335
         env:
           # Pode usar um segredo só com todas as chaves separadas por vírgula,
           # ou um segredo por chave (MANUS_API_KEY_1 ... MANUS_API_KEY_10). Os dois juntos também funcionam.
@@ -131,5 +133,4 @@ jobs:
           fi
           echo "Esperando $((espera / 60)) min antes de disparar a próxima execução."
           sleep "$espera"
-          gh api -X POST "repos/${REPO}/actions/workflows/agent.yml/dispatches" -f ref=main
-          echo "Próxima execução disparada."
+          bash agent/disparar.sh "$REPO"
