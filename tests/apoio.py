@@ -17,6 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import contrato
+
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "agent"))
 TOKEN = "token-de-mentira-123"
@@ -37,6 +39,7 @@ class Servidor:
     def __init__(self):
         self.falhas = collections.defaultdict(collections.deque)
         self.pedidos = []  # (método, rota, dados)
+        self.violacoes = []
         servidor = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -64,6 +67,7 @@ class Servidor:
                 if falha is not None and not depois:
                     return self._falha(falha)
                 status, resposta = servidor.atende(self.command, url.path, params, corpo, self.headers)
+                servidor.confere(self.command, url.path, params, corpo, status, resposta)
                 if depois:
                     return self._falha(falha[1])
                 self._responde(status, resposta, servidor.cabecalhos())
@@ -85,6 +89,9 @@ class Servidor:
 
     def cabecalhos(self):
         return {}
+
+    def confere(self, metodo, rota, params, corpo, status, resposta):
+        """Guarda em `violacoes` o que a API de verdade não aceitaria ou não responderia."""
 
     def conta(self, metodo, rota):
         return sum(1 for m, r, _ in self.pedidos if (m, r) == (metodo, rota))
@@ -114,6 +121,12 @@ class Manus(Servidor):
     def corrige(self, texto="", arquivos=None):
         """Programa a resposta ao próximo pedido de correção (sendMessage)."""
         self.correcoes.append({"texto": texto, "arquivos": arquivos or {}})
+
+    def confere(self, metodo, rota, params, corpo, status, resposta):
+        if rota.startswith("/v2/"):
+            self.violacoes += contrato.confere_pedido(metodo, rota, params, corpo)
+            if status == 200:
+                self.violacoes += contrato.confere_resposta(metodo, rota, resposta)
 
     def _mensagens(self, tid, r):
         if "mensagens" in r:
@@ -199,6 +212,9 @@ class GitHubFalso(Servidor):
         self.linhas = []  # comentários em linhas do código, no formato do GitHub
         self.checks = {}  # sha -> lista de check runs
         self.anotacoes = {}  # id do check run -> lista de anotações
+
+    def confere(self, metodo, rota, params, corpo, status, resposta):
+        self.violacoes += contrato.confere_github(metodo, rota, params, corpo, status, resposta)
 
     def cabecalhos(self):
         return {"GitHub-Authentication-Token-Expiration": self.vence} if self.vence else {}
@@ -366,3 +382,6 @@ class Mundo:
         self.manus.fecha()
         self.github.fecha()
         shutil.rmtree(self.dir, ignore_errors=True)
+        fora = list(dict.fromkeys(self.manus.violacoes + self.github.violacoes))
+        if fora:
+            raise AssertionError("Fora do contrato das APIs:\n" + "\n".join(fora[:10]))

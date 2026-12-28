@@ -1,5 +1,6 @@
 """Peças soltas: leitura da resposta, conferência de sintaxe, testes do repositório e erros da Manus."""
 import os
+import random
 import sys
 import tempfile
 import time
@@ -53,6 +54,29 @@ class Resposta(unittest.TestCase):
 
     def test_texto_sem_patch(self):
         self.assertIsNone(resposta._find_patch("não consegui rodar diff --git desta vez\n```\nls\n```"))
+
+    def test_json_com_defeito_ainda_diz_o_que_foi_feito(self):
+        bom = ('{"title": "Cache da prévia", "area": "desempenho", "plan": ["a", "b"], "summary": "linha 1", '
+               '"tests": "ok", "next_ideas": ["x"]}')
+        for nome, texto, resumo in (
+                ("vírgula sobrando", bom.replace('"x"]}', '"x"],}').replace('"b"]', '"b",]'), "linha 1"),
+                ("aspas dentro", bom.replace("linha 1", 'o botão "Imprimir" mudou'), 'o botão "Imprimir" mudou'),
+                ("cortado", bom[:-30], "linha 1"), ("comentário", bom.replace('"area"', '// x\n"area"'), "linha 1"),
+                ("aspas curvas", bom.replace('"', "”"), "linha 1"), ("embrulhado", f'{{"result": {bom}}}', "linha 1")):
+            with self.subTest(nome):
+                meta = resposta.clean_meta(resposta._find_meta(f"Pronto.\n```json\n{texto}\n```\nfim") or {})
+                self.assertEqual((meta["title"], meta["plan"], meta["summary"]), ("Cache da prévia", ["a", "b"], resumo))
+        self.assertIsNone(resposta._find_meta('o campo "title": está vazio'))
+
+    def test_json_estragado_ao_acaso_nunca_derruba(self):
+        r = random.Random(7)
+        bom = '{"title": "T", "area": ["a"], "plan": ["1", "2"], "summary": "s\\n", "next_ideas": [], "files": [{"path": 1}]}'
+        for _ in range(3000):
+            texto = list(bom)
+            for _ in range(r.randint(1, 6)):
+                i = r.randrange(len(texto))
+                texto[i:i + r.randint(0, 3)] = r.choice(["", '"', "{", "}", "]", "[", ",", "\\", "\n", "`", ":"])
+            resposta.clean_meta(resposta._find_meta("".join(texto)) or {})
 
     def test_vale_o_ultimo_patch_entregue(self):
         arquivos = {"u1": b"diff --git a/a b/a\nrascunho\n", "u2": b"diff --git a/a b/a\nfinal\n", "u3": b"nada"}

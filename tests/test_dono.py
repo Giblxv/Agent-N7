@@ -6,6 +6,7 @@ import subprocess
 import sys
 import unittest
 
+import contrato
 from apoio import RAIZ, REPO, Mundo, sh
 import painel
 import registro
@@ -197,6 +198,22 @@ class WorkflowRodando(Base):
         codigo, saida = self.passo("Rodar agente", DIAGNOSTICO="true")
         self.assertEqual(codigo, 0, saida)
         self.assertIn("Chave #1: 300 créditos", saida)
+
+
+class Contrato(unittest.TestCase):
+    """A conferência contra as especificações da Manus e do GitHub enxerga um erro?"""
+
+    def test_acusa_o_que_a_api_nao_aceita(self):
+        certo = {"message": {"content": [{"type": "text", "text": "x"}]}, "agent_profile": "lite"}
+        self.assertEqual(contrato.confere_pedido("POST", "/v2/task.create", {}, certo), [])
+        for errado in ({"mesage": {}}, {**certo, "agent_profile": "turbo"}, {**certo, "clear_connectors": "sim"},
+                       {"message": {"content": [{"type": "texto", "text": "x"}]}}):
+            self.assertTrue(contrato.confere_pedido("POST", "/v2/task.create", {}, errado), errado)
+        self.assertTrue(contrato.confere_pedido("GET", "/v2/skill.list", {"limit": "100"}, None))
+        repo = "/repos/a/b"
+        self.assertEqual(contrato.confere_github("GET", f"{repo}/pulls", {"state": "open"}, None, 200, []), [])
+        self.assertTrue(contrato.confere_github("GET", f"{repo}/pulls", {"state": "aberto"}, None, 200, []))
+        self.assertTrue(contrato.confere_github("GET", f"{repo}/pulos", {}, None, 200, []))
 
 
 class Segredos(unittest.TestCase):

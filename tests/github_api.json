@@ -1,0 +1,1222 @@
+{
+ "GET /repos/{owner}/{repo}": {
+  "params": {},
+  "status": 200,
+  "resposta": {
+   "type": [
+    "object"
+   ],
+   "properties": {
+    "id": {
+     "type": [
+      "integer"
+     ]
+    },
+    "name": {
+     "type": [
+      "string"
+     ]
+    },
+    "private": {
+     "type": [
+      "boolean"
+     ]
+    },
+    "html_url": {
+     "type": [
+      "string"
+     ]
+    },
+    "default_branch": {
+     "type": [
+      "string"
+     ]
+    },
+    "archived": {
+     "type": [
+      "boolean"
+     ]
+    },
+    "created_at": {
+     "type": [
+      "string"
+     ]
+    },
+    "permissions": {
+     "type": [
+      "object"
+     ],
+     "properties": {
+      "push": {
+       "type": [
+        "boolean"
+       ]
+      }
+     }
+    }
+   }
+  }
+ },
+ "GET /repos/{owner}/{repo}/pulls": {
+  "params": {
+   "state": {
+    "type": [
+     "string"
+    ],
+    "enum": [
+     "open",
+     "closed",
+     "all"
+    ]
+   },
+   "head": {
+    "type": [
+     "string"
+    ]
+   },
+   "base": {
+    "type": [
+     "string"
+    ]
+   },
+   "sort": {
+    "type": [
+     "string"
+    ],
+    "enum": [
+     "created",
+     "updated",
+     "popularity",
+     "long-running"
+    ]
+   },
+   "direction": {
+    "type": [
+     "string"
+    ],
+    "enum": [
+     "asc",
+     "desc"
+    ]
+   },
+   "per_page": {
+    "type": [
+     "integer"
+    ]
+   },
+   "page": {
+    "type": [
+     "integer"
+    ]
+   }
+  },
+  "status": 200,
+  "resposta": {
+   "type": [
+    "array"
+   ],
+   "items": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "id": {
+      "type": [
+       "integer"
+      ]
+     },
+     "html_url": {
+      "type": [
+       "string"
+      ]
+     },
+     "number": {
+      "type": [
+       "integer"
+      ]
+     },
+     "state": {
+      "type": [
+       "string"
+      ]
+     },
+     "title": {
+      "type": [
+       "string"
+      ]
+     },
+     "body": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "created_at": {
+      "type": [
+       "string"
+      ]
+     },
+     "merged_at": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "head": {
+      "type": [
+       "object"
+      ],
+      "properties": {
+       "ref": {
+        "type": [
+         "string"
+        ]
+       },
+       "sha": {
+        "type": [
+         "string"
+        ]
+       }
+      }
+     },
+     "base": {
+      "type": [
+       "object"
+      ],
+      "properties": {
+       "ref": {
+        "type": [
+         "string"
+        ]
+       },
+       "sha": {
+        "type": [
+         "string"
+        ]
+       }
+      }
+     },
+     "author_association": {
+      "type": [
+       "string"
+      ],
+      "enum": [
+       "COLLABORATOR",
+       "CONTRIBUTOR",
+       "FIRST_TIMER",
+       "FIRST_TIME_CONTRIBUTOR",
+       "MANNEQUIN",
+       "MEMBER",
+       "NONE",
+       "OWNER"
+      ]
+     },
+     "draft": {
+      "type": [
+       "boolean"
+      ]
+     }
+    }
+   }
+  }
+ },
+ "POST /repos/{owner}/{repo}/pulls": {
+  "params": {},
+  "pedido": {
+   "type": [
+    "object"
+   ],
+   "properties": {
+    "title": {
+     "type": [
+      "string"
+     ]
+    },
+    "head": {
+     "type": [
+      "string"
+     ]
+    },
+    "head_repo": {
+     "type": [
+      "string"
+     ]
+    },
+    "base": {
+     "type": [
+      "string"
+     ]
+    },
+    "body": {
+     "type": [
+      "string"
+     ]
+    },
+    "maintainer_can_modify": {
+     "type": [
+      "boolean"
+     ]
+    },
+    "draft": {
+     "type": [
+      "boolean"
+     ]
+    },
+    "issue": {
+     "type": [
+      "integer"
+     ]
+    }
+   },
+   "required": [
+    "head",
+    "base"
+   ]
+  },
+  "status": 201,
+  "resposta": {
+   "type": [
+    "object"
+   ],
+   "properties": {
+    "id": {
+     "type": [
+      "integer"
+     ]
+    },
+    "html_url": {
+     "type": [
+      "string"
+     ]
+    },
+    "number": {
+     "type": [
+      "integer"
+     ]
+    },
+    "state": {
+     "type": [
+      "string"
+     ],
+     "enum": [
+      "open",
+      "closed"
+     ]
+    },
+    "title": {
+     "type": [
+      "string"
+     ]
+    },
+    "body": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "created_at": {
+     "type": [
+      "string"
+     ]
+    },
+    "merged_at": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "head": {
+     "type": [
+      "object"
+     ],
+     "properties": {
+      "ref": {
+       "type": [
+        "string"
+       ]
+      },
+      "sha": {
+       "type": [
+        "string"
+       ]
+      }
+     }
+    },
+    "base": {
+     "type": [
+      "object"
+     ],
+     "properties": {
+      "ref": {
+       "type": [
+        "string"
+       ]
+      },
+      "sha": {
+       "type": [
+        "string"
+       ]
+      }
+     }
+    },
+    "author_association": {
+     "type": [
+      "string"
+     ],
+     "enum": [
+      "COLLABORATOR",
+      "CONTRIBUTOR",
+      "FIRST_TIMER",
+      "FIRST_TIME_CONTRIBUTOR",
+      "MANNEQUIN",
+      "MEMBER",
+      "NONE",
+      "OWNER"
+     ]
+    },
+    "draft": {
+     "type": [
+      "boolean"
+     ]
+    }
+   }
+  }
+ },
+ "GET /repos/{owner}/{repo}/pulls/{pull_number}": {
+  "params": {},
+  "status": 200,
+  "resposta": {
+   "type": [
+    "object"
+   ],
+   "properties": {
+    "id": {
+     "type": [
+      "integer"
+     ]
+    },
+    "html_url": {
+     "type": [
+      "string"
+     ]
+    },
+    "number": {
+     "type": [
+      "integer"
+     ]
+    },
+    "state": {
+     "type": [
+      "string"
+     ],
+     "enum": [
+      "open",
+      "closed"
+     ]
+    },
+    "title": {
+     "type": [
+      "string"
+     ]
+    },
+    "body": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "created_at": {
+     "type": [
+      "string"
+     ]
+    },
+    "merged_at": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "head": {
+     "type": [
+      "object"
+     ],
+     "properties": {
+      "ref": {
+       "type": [
+        "string"
+       ]
+      },
+      "sha": {
+       "type": [
+        "string"
+       ]
+      }
+     }
+    },
+    "base": {
+     "type": [
+      "object"
+     ],
+     "properties": {
+      "ref": {
+       "type": [
+        "string"
+       ]
+      },
+      "sha": {
+       "type": [
+        "string"
+       ]
+      }
+     }
+    },
+    "author_association": {
+     "type": [
+      "string"
+     ],
+     "enum": [
+      "COLLABORATOR",
+      "CONTRIBUTOR",
+      "FIRST_TIMER",
+      "FIRST_TIME_CONTRIBUTOR",
+      "MANNEQUIN",
+      "MEMBER",
+      "NONE",
+      "OWNER"
+     ]
+    },
+    "draft": {
+     "type": [
+      "boolean"
+     ]
+    }
+   }
+  }
+ },
+ "PATCH /repos/{owner}/{repo}/pulls/{pull_number}": {
+  "params": {},
+  "pedido": {
+   "type": [
+    "object"
+   ],
+   "properties": {
+    "title": {
+     "type": [
+      "string"
+     ]
+    },
+    "body": {
+     "type": [
+      "string"
+     ]
+    },
+    "state": {
+     "type": [
+      "string"
+     ],
+     "enum": [
+      "open",
+      "closed"
+     ]
+    },
+    "base": {
+     "type": [
+      "string"
+     ]
+    },
+    "maintainer_can_modify": {
+     "type": [
+      "boolean"
+     ]
+    }
+   }
+  },
+  "status": 200,
+  "resposta": {
+   "type": [
+    "object"
+   ],
+   "properties": {
+    "id": {
+     "type": [
+      "integer"
+     ]
+    },
+    "html_url": {
+     "type": [
+      "string"
+     ]
+    },
+    "number": {
+     "type": [
+      "integer"
+     ]
+    },
+    "state": {
+     "type": [
+      "string"
+     ],
+     "enum": [
+      "open",
+      "closed"
+     ]
+    },
+    "title": {
+     "type": [
+      "string"
+     ]
+    },
+    "body": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "created_at": {
+     "type": [
+      "string"
+     ]
+    },
+    "merged_at": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "head": {
+     "type": [
+      "object"
+     ],
+     "properties": {
+      "ref": {
+       "type": [
+        "string"
+       ]
+      },
+      "sha": {
+       "type": [
+        "string"
+       ]
+      }
+     }
+    },
+    "base": {
+     "type": [
+      "object"
+     ],
+     "properties": {
+      "ref": {
+       "type": [
+        "string"
+       ]
+      },
+      "sha": {
+       "type": [
+        "string"
+       ]
+      }
+     }
+    },
+    "author_association": {
+     "type": [
+      "string"
+     ],
+     "enum": [
+      "COLLABORATOR",
+      "CONTRIBUTOR",
+      "FIRST_TIMER",
+      "FIRST_TIME_CONTRIBUTOR",
+      "MANNEQUIN",
+      "MEMBER",
+      "NONE",
+      "OWNER"
+     ]
+    },
+    "draft": {
+     "type": [
+      "boolean"
+     ]
+    }
+   }
+  }
+ },
+ "GET /repos/{owner}/{repo}/pulls/{pull_number}/comments": {
+  "params": {
+   "sort": {
+    "type": [
+     "string"
+    ],
+    "enum": [
+     "created",
+     "updated"
+    ]
+   },
+   "direction": {
+    "type": [
+     "string"
+    ],
+    "enum": [
+     "asc",
+     "desc"
+    ]
+   },
+   "since": {
+    "type": [
+     "string"
+    ]
+   },
+   "per_page": {
+    "type": [
+     "integer"
+    ]
+   },
+   "page": {
+    "type": [
+     "integer"
+    ]
+   }
+  },
+  "status": 200,
+  "resposta": {
+   "type": [
+    "array"
+   ],
+   "items": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "id": {
+      "type": [
+       "integer"
+      ]
+     },
+     "path": {
+      "type": [
+       "string"
+      ]
+     },
+     "body": {
+      "type": [
+       "string"
+      ]
+     },
+     "created_at": {
+      "type": [
+       "string"
+      ]
+     },
+     "html_url": {
+      "type": [
+       "string"
+      ]
+     },
+     "author_association": {
+      "type": [
+       "string"
+      ],
+      "enum": [
+       "COLLABORATOR",
+       "CONTRIBUTOR",
+       "FIRST_TIMER",
+       "FIRST_TIME_CONTRIBUTOR",
+       "MANNEQUIN",
+       "MEMBER",
+       "NONE",
+       "OWNER"
+      ]
+     },
+     "start_line": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "line": {
+      "type": [
+       "integer"
+      ]
+     }
+    }
+   }
+  }
+ },
+ "GET /repos/{owner}/{repo}/issues/{issue_number}/comments": {
+  "params": {
+   "since": {
+    "type": [
+     "string"
+    ]
+   },
+   "per_page": {
+    "type": [
+     "integer"
+    ]
+   },
+   "page": {
+    "type": [
+     "integer"
+    ]
+   }
+  },
+  "status": 200,
+  "resposta": {
+   "type": [
+    "array"
+   ],
+   "items": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "id": {
+      "type": [
+       "integer"
+      ]
+     },
+     "body": {
+      "type": [
+       "string"
+      ]
+     },
+     "html_url": {
+      "type": [
+       "string"
+      ]
+     },
+     "created_at": {
+      "type": [
+       "string"
+      ]
+     },
+     "author_association": {
+      "type": [
+       "string"
+      ],
+      "enum": [
+       "COLLABORATOR",
+       "CONTRIBUTOR",
+       "FIRST_TIMER",
+       "FIRST_TIME_CONTRIBUTOR",
+       "MANNEQUIN",
+       "MEMBER",
+       "NONE",
+       "OWNER"
+      ]
+     }
+    }
+   }
+  }
+ },
+ "POST /repos/{owner}/{repo}/issues/{issue_number}/comments": {
+  "params": {},
+  "pedido": {
+   "type": [
+    "object"
+   ],
+   "properties": {
+    "body": {
+     "type": [
+      "string"
+     ]
+    }
+   },
+   "required": [
+    "body"
+   ]
+  },
+  "status": 201,
+  "resposta": {
+   "type": [
+    "object"
+   ],
+   "properties": {
+    "id": {
+     "type": [
+      "integer"
+     ]
+    },
+    "body": {
+     "type": [
+      "string"
+     ]
+    },
+    "html_url": {
+     "type": [
+      "string"
+     ]
+    },
+    "created_at": {
+     "type": [
+      "string"
+     ]
+    },
+    "author_association": {
+     "type": [
+      "string"
+     ],
+     "enum": [
+      "COLLABORATOR",
+      "CONTRIBUTOR",
+      "FIRST_TIMER",
+      "FIRST_TIME_CONTRIBUTOR",
+      "MANNEQUIN",
+      "MEMBER",
+      "NONE",
+      "OWNER"
+     ]
+    }
+   }
+  }
+ },
+ "GET /repos/{owner}/{repo}/commits/{ref}/check-runs": {
+  "params": {
+   "check_name": {
+    "type": [
+     "string"
+    ]
+   },
+   "status": {
+    "type": [
+     "string"
+    ],
+    "enum": [
+     "queued",
+     "in_progress",
+     "completed"
+    ]
+   },
+   "filter": {
+    "type": [
+     "string"
+    ],
+    "enum": [
+     "latest",
+     "all"
+    ]
+   },
+   "per_page": {
+    "type": [
+     "integer"
+    ]
+   },
+   "page": {
+    "type": [
+     "integer"
+    ]
+   },
+   "app_id": {
+    "type": [
+     "integer"
+    ]
+   }
+  },
+  "status": 200,
+  "resposta": {
+   "type": [
+    "object"
+   ],
+   "properties": {
+    "total_count": {
+     "type": [
+      "integer"
+     ]
+    },
+    "check_runs": {
+     "type": [
+      "array"
+     ],
+     "items": {
+      "type": [
+       "object"
+      ],
+      "properties": {
+       "id": {
+        "type": [
+         "integer"
+        ]
+       },
+       "html_url": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "status": {
+        "type": [
+         "string"
+        ],
+        "enum": [
+         "queued",
+         "in_progress",
+         "completed",
+         "waiting",
+         "requested",
+         "pending"
+        ]
+       },
+       "conclusion": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "enum": [
+         "success",
+         "failure",
+         "neutral",
+         "cancelled",
+         "skipped",
+         "timed_out",
+         "action_required",
+         "stale",
+         null
+        ]
+       },
+       "name": {
+        "type": [
+         "string"
+        ]
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "GET /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations": {
+  "params": {
+   "per_page": {
+    "type": [
+     "integer"
+    ]
+   },
+   "page": {
+    "type": [
+     "integer"
+    ]
+   }
+  },
+  "status": 200,
+  "resposta": {
+   "type": [
+    "array"
+   ],
+   "items": {
+    "type": [
+     "object"
+    ],
+    "properties": {
+     "path": {
+      "type": [
+       "string"
+      ]
+     },
+     "start_line": {
+      "type": [
+       "integer"
+      ]
+     },
+     "annotation_level": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "title": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "message": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    }
+   }
+  }
+ },
+ "GET /repos/{owner}/{repo}/contents/{path}": {
+  "params": {
+   "ref": {
+    "type": [
+     "string"
+    ]
+   }
+  },
+  "status": 200,
+  "resposta": {
+   "oneOf": [
+    {
+     "type": [
+      "array"
+     ],
+     "items": {
+      "type": [
+       "object"
+      ],
+      "properties": {
+       "type": {
+        "type": [
+         "string"
+        ],
+        "enum": [
+         "dir",
+         "file",
+         "submodule",
+         "symlink"
+        ]
+       },
+       "name": {
+        "type": [
+         "string"
+        ]
+       },
+       "path": {
+        "type": [
+         "string"
+        ]
+       },
+       "content": {
+        "type": [
+         "string"
+        ]
+       },
+       "sha": {
+        "type": [
+         "string"
+        ]
+       },
+       "html_url": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "type": [
+      "object"
+     ],
+     "properties": {
+      "type": {
+       "type": [
+        "string"
+       ],
+       "enum": [
+        "file"
+       ]
+      },
+      "encoding": {
+       "type": [
+        "string"
+       ]
+      },
+      "name": {
+       "type": [
+        "string"
+       ]
+      },
+      "path": {
+       "type": [
+        "string"
+       ]
+      },
+      "content": {
+       "type": [
+        "string"
+       ]
+      },
+      "sha": {
+       "type": [
+        "string"
+       ]
+      },
+      "html_url": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    },
+    {
+     "type": [
+      "object"
+     ],
+     "properties": {
+      "type": {
+       "type": [
+        "string"
+       ],
+       "enum": [
+        "symlink"
+       ]
+      },
+      "name": {
+       "type": [
+        "string"
+       ]
+      },
+      "path": {
+       "type": [
+        "string"
+       ]
+      },
+      "sha": {
+       "type": [
+        "string"
+       ]
+      },
+      "html_url": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    },
+    {
+     "type": [
+      "object"
+     ],
+     "properties": {
+      "type": {
+       "type": [
+        "string"
+       ],
+       "enum": [
+        "submodule"
+       ]
+      },
+      "name": {
+       "type": [
+        "string"
+       ]
+      },
+      "path": {
+       "type": [
+        "string"
+       ]
+      },
+      "sha": {
+       "type": [
+        "string"
+       ]
+      },
+      "html_url": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    }
+   ]
+  }
+ }
+}
