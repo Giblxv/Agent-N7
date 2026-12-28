@@ -106,15 +106,19 @@ def active_branch(repo_cfg, state):
     return (state.get("work_branches") or {}).get(repo_cfg["repo"]) or repo_cfg["work_branch"]
 
 
-def new_branch_name(repo_cfg, state):
-    new = f"{repo_cfg['work_branch']}-{dt.datetime.now(dt.timezone.utc):%Y%m%d-%H%M}"
+def new_branch_name(repo_cfg, state, workdir):
+    name = new = f"{repo_cfg['work_branch']}-{dt.datetime.now(dt.timezone.utc):%Y%m%d-%H%M}"
+    count = 1
+    while git(["rev-parse", "--verify", "-q", f"origin/{new}"], cwd=workdir, check=False).returncode == 0:
+        count += 1  # um nome repetido traria de volta o branch, e o conflito, de que se está saindo
+        new = f"{name}-{count}"
     state.setdefault("work_branches", {})[repo_cfg["repo"]] = new
     return new
 
 
-def renew_branch(repo_cfg, state, old_pr, github, old_branch, files, inside):
+def renew_branch(repo_cfg, state, old_pr, github, old_branch, files, inside, workdir):
     """Escolhe um nome de branch novo e avisa no PR antigo."""
-    new = new_branch_name(repo_cfg, state)
+    new = new_branch_name(repo_cfg, state, workdir)
     if inside:
         reason = f"O trabalho deste PR já está no branch principal (entrou em {quiet(inside)}), então ele pode ser fechado"
         advice = (f"O PR {old_pr.get('html_url')} pode ser fechado: o trabalho dele já entrou no branch principal, em "
@@ -146,10 +150,11 @@ def check_left_behind(repo, github, state):
         history.solved(state, f"conflito de {repo}")
 
 
-def prepare_branch(repo_cfg, state, github, workdir, base, dry_run, may_solve=False):
+def prepare_branch(repo_cfg, state, github, workdir, base, dry_run, starting=False):
     """Clona e deixa o branch de trabalho pronto para o ciclo. Devolve (branch, PR aberto ou None).
 
-    may_solve: num conflito que ainda dá para resolver, levanta Conflict em vez de recomeçar noutro branch."""
+    Num conflito com a base, só o começo de um ciclo (starting) decide o que fazer: levanta Conflict, para a Manus
+    resolver, ou recomeça noutro branch. No meio do caminho, o que já foi pago entra no branch como ele está."""
     repo, branch = repo_cfg["repo"], active_branch(repo_cfg, state)
     if branch == base:
         raise ConfigError(f'"work_branch" não pode ser "{base}": nada vai direto para o branch principal.')
@@ -165,15 +170,18 @@ def prepare_branch(repo_cfg, state, github, workdir, base, dry_run, may_solve=Fa
         conflict = sync_with_base(repo, github, workdir, base, branch)
         if conflict is None:
             return branch, prs[0]
+        if not starting and not dry_run:
+            log("O próximo ciclo cuida do conflito.")
+            return branch, prs[0]
         inside = conflito.already_in_base(workdir, base, branch)
-        if may_solve and not inside and conflito.worth_trying(state, repo, branch, conflict):
+        if not dry_run and not inside and conflito.worth_trying(state, repo, branch, conflict):
             raise conflito.Conflict(branch, conflict)
         # O trabalho deste branch já entrou na base por outro PR, ou a Manus não conseguiu juntar os dois. Ciclos em
         # cima dele só aumentariam o conflito: recomeça num branch novo e deixa o PR antigo para o dono decidir.
         if dry_run:
             log(f"[DRY_RUN] {branch} em conflito com a {base}; criaria um branch novo.")
             return branch, prs[0]
-        branch = renew_branch(repo_cfg, state, prs[0], github, branch, list(conflict), inside)
+        branch = renew_branch(repo_cfg, state, prs[0], github, branch, list(conflict), inside, workdir)
         remote_has = False
     elif remote_has and _has_unproposed_commits(last, workdir, branch, base):
         # Um ciclo enviou o commit mas o PR não chegou a abrir: continua daqui em vez de apagar o trabalho.
@@ -181,24 +189,30 @@ def prepare_branch(repo_cfg, state, github, workdir, base, dry_run, may_solve=Fa
         if sync_with_base(repo, github, workdir, base, branch) is None:
             log(f"{branch} tem commits que ainda não estão em nenhum PR; seguindo a partir deles.")
             return branch, None
-        if dry_run:
+        if dry_run or not starting:
             return branch, None
-        branch = new_branch_name(repo_cfg, state)
+        branch = new_branch_name(repo_cfg, state, workdir)
         remote_has = False
     # Sem PR aberto: o anterior foi aceito (merge) ou recusado. Recomeça a partir da base.
-    fresh = git(["merge-base", "--is-ancestor", f"origin/{branch}", f"origin/{base}"], cwd=workdir, check=False)
-    if last and last.get("state") == "closed" and not last.get("merged_at") and fresh.returncode != 0:
-        # (Se o branch já recomeçou da base, este PR foi avaliado antes.)
-        github.fetch(repo, workdir, [base, branch], "--depth", "500")
-        inside = conflito.already_in_base(workdir, base, branch)
-        if inside:
-            log(f"O PR #{last.get('number')} foi fechado porque o trabalho dele entrou por outro caminho ({inside}).")
-        else:
-            dono.note_refused(state, repo, last)
+    if last and last.get("state") == "closed" and not last.get("merged_at"):
+        _note_closed(repo, github, state, workdir, base, branch, last)
     git(["checkout", "-B", branch, f"origin/{base}"], cwd=workdir)
     if remote_has and not dry_run:
         push(repo, github, branch, workdir, force=True)
     return branch, None
+
+
+def _note_closed(repo, github, state, workdir, base, branch, pr):
+    """PR fechado sem merge: o dono recusou, a não ser que o trabalho tenha entrado por outro caminho."""
+    github.fetch(repo, workdir, [base, branch], "--depth", "500")
+    if git(["merge-base", "--is-ancestor", f"origin/{branch}", f"origin/{base}"], cwd=workdir,
+           check=False).returncode == 0:
+        return  # o branch já recomeçou da base: este PR foi avaliado antes
+    inside = conflito.already_in_base(workdir, base, branch)
+    if inside:
+        log(f"O PR #{pr.get('number')} foi fechado porque o trabalho dele entrou por outro caminho ({inside}).")
+    else:
+        dono.note_refused(state, repo, pr)
 
 
 def _last_pr(repo, github, branch):
@@ -504,7 +518,7 @@ def start_cycle(repo_cfg, client, github, state, cycle, dry_run):
         if not dry_run:
             check_left_behind(repo, github, state)
         try:
-            branch, pr = prepare_branch(repo_cfg, state, github, work, base, dry_run, may_solve=not dry_run)
+            branch, pr = prepare_branch(repo_cfg, state, github, work, base, dry_run, starting=True)
         except conflito.Conflict as e:
             conflito.start(repo_cfg, client, state, cycle, e, base, private)
             return True
