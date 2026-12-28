@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 import apoio  # põe agent/ no caminho de importação
+import continuous
 import manus
 import resposta
 import workspace
@@ -44,6 +45,18 @@ class Patch(unittest.TestCase):
             workspace.write_files(d, [{"path": "w.txt", "content": "a\nc\n"}, {"path": "n.txt", "content": "a\n"}])
             self.assertEqual((Path(d) / "w.txt").read_bytes(), b"a\r\nc\r\n")
             self.assertEqual((Path(d) / "n.txt").read_bytes(), b"a\n")
+
+
+class Branch(unittest.TestCase):
+    def test_nome_novo_nunca_repete_um_branch_que_existe(self):
+        with tempfile.TemporaryDirectory() as d:
+            git(["init", "-q"], cwd=d)
+            git(["-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "--allow-empty", "-m", "x"], cwd=d)
+            nomes = []
+            for _ in range(3):
+                nomes.append(continuous.new_branch_name({"repo": "a/b", "work_branch": "manus/evolucao"}, {}, d))
+                git(["update-ref", f"refs/remotes/origin/{nomes[-1]}", "HEAD"], cwd=d)
+            self.assertEqual(len(set(nomes)), 3, nomes)
 
 
 class Resposta(unittest.TestCase):

@@ -112,6 +112,7 @@ class Manus(Servidor):
         self.respostas = collections.deque()  # o que cada tarefa nova vai entregar
         self.arquivos = {}
         self.skills = []
+        self.improvisa = None  # função que recebe o pedido e pode devolver a resposta na hora
         self.correcoes = collections.deque()  # respostas aos pedidos de correção
 
     def entrega(self, texto="", arquivos=None, **opcoes):
@@ -157,7 +158,8 @@ class Manus(Servidor):
         if rota == "/v2/skill.list":
             return 200, {"ok": True, "data": self.skills}
         if rota == "/v2/task.create":
-            r = self.respostas.popleft() if self.respostas else {"texto": "", "arquivos": {}}
+            r = self.improvisa and self.improvisa(corpo)
+            r = r or (self.respostas.popleft() if self.respostas else {"texto": "", "arquivos": {}})
             self.creditos -= self.custo
             return 200, {"ok": True, "task_id": self.nova_tarefa(r, corpo.get("title", ""))}
         if rota == "/v2/task.list":

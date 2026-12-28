@@ -56,6 +56,37 @@ class Conflito(Base):
         self.assertEqual(m.ultimo()["result"], "commit", m.saida)
         self.assertNotIn("ficou para trás", m.painel())
 
+    def test_main_entra_em_conflito_no_meio_do_ciclo(self):
+        """O ciclo já pago entra no PR de sempre. Quem cuida do conflito é o ciclo seguinte."""
+        m = self.mundo({"cycles_total": 0}, max_cycles_per_run=1)
+        m.entrega_patch({"app.py": NOVO, "b.py": "b = 1\n"})
+        m.roda()
+        m.manus.creditos = 300
+        m.entrega_patch({"c.py": "c = 1\n"}, "manus/evolucao", consultas=10**6)
+        m.cfg["max_run_minutes"] = 0.05
+        m.roda()
+        self.assertIn("pendente", m.estado(), m.saida)
+        m.publica({"app.py": "def soma(a, b):\n    # Do dono.\n    return a + b\n"})
+        m.manus.tarefas["Tarefa0000000000000002"]["r"]["consultas"] = 0
+        m.cfg["max_run_minutes"], m.manus.creditos = 5, 0
+        m.roda()
+        self.assertEqual((m.ultimo()["cycle"], m.ultimo()["result"], len(m.github.prs)), (2, "commit", 1), m.saida)
+        self.assertEqual((m.arquivo("b.py"), m.arquivo("c.py")), (b"b = 1\n", b"c = 1\n"))
+        m.manus.creditos = 300
+        self.resolve(m)
+        m.roda()
+        self.assertEqual((m.ultimo()["title"], len(m.github.prs)), ("Conflito com o main resolvido", 1), m.saida)
+        self.assertEqual(m.arquivo("c.py"), b"c = 1\n")
+
+    def test_desfazer_com_a_main_em_conflito_nao_troca_de_pr(self):
+        m = self.com_conflito()
+        m.manus.creditos = 0
+        m.github.conversa = [(1, "OWNER", "agente: desfazer 1")]
+        m.roda()
+        self.assertIn("o ciclo 1 saiu deste PR", m.github.comentarios[-1][1], m.saida)
+        self.assertNotIn("work_branches", m.estado())
+        self.assertEqual(m.arquivo("b.py"), b"")
+
     def test_trabalho_que_ja_entrou_por_outro_pr(self):
         """O dono juntou tudo num commit só (squash) e seguiu mudando: não há o que resolver nem o que pagar."""
         m = self.mundo({"cycles_total": 0}, max_cycles_per_run=1)
