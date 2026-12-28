@@ -8,8 +8,8 @@ import time
 
 import history
 from github import GitHubDenied
-from manus import (CreditsExhausted, KeyRejected, ManusError, TaskFailed, TaskPending, credits_used, download,
-                   extract_outputs, stopped_by_user)
+from manus import (CreditsExhausted, KeyRejected, ManusError, TaskDeleted, TaskFailed, TaskPending, credits_used,
+                   download, extract_outputs, stopped_by_user)
 from registro import clean, log, when
 from settings import ROOT, ConfigError
 from workspace import SECRETS
@@ -113,6 +113,8 @@ def finish(repo_cfg, client, github, state, deadline, deliver, fix_request):
                                                       CONTINUE):
                 continue
             rec["result"] = f"erro manus: {str(e)[:300]}"
+        except TaskDeleted:
+            rec["result"] = "apagada por você"
         except (CreditsExhausted, ManusError) as e:
             rec["result"] = f"erro manus: {str(e)[:300]}"
         except Exception as e:  # noqa: BLE001

@@ -286,6 +286,11 @@ DEPENDENCIES = re.compile(r"(^|/)(requirements[^/]*\.txt|pyproject\.toml|setup\.
                           r"Cargo\.(toml|lock)|Gemfile(\.lock)?|composer\.(json|lock)|[^/]+\.csproj|Dockerfile)$")
 
 
+HOST = re.compile(r"(?i)\b(?:https?|wss?|ftp)://([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})")
+HARMLESS_HOST = re.compile(r"(^|\.)(example\.(com|org|net)|w3\.org|test|invalid|local|localhost)$")
+DOC_PATH = re.compile(r"(?i)(\.(md|rst|txt)$|(^|/)(docs?|tests?)/|(^|/)test_)")
+
+
 def worth_checking(repo_dir, files):
     """O que o dono deve olhar com atenção no commit preparado: o que ele instala ou não consegue ler no diff."""
     notes = []
@@ -296,7 +301,23 @@ def worth_checking(repo_dir, files):
     binaries = [line.split("\t")[2] for line in numbers.split("\0") if line.startswith("-\t-\t")]
     if binaries:
         notes.append("trouxe arquivo binário novo (" + ", ".join(binaries[:5]) + ")")
+    hosts = _new_hosts(repo_dir)
+    if hosts:
+        notes.append("passou a usar no código endereço novo da internet (" + ", ".join(hosts[:5]) + ")")
     return notes
+
+
+def _new_hosts(repo_dir):
+    """Sites que o commit preparado cita no código e que não apareciam em nenhum lugar do projeto."""
+    diff = git(["diff", "--cached", "--no-color", "--no-ext-diff", "-U0"], cwd=repo_dir).stdout
+    found, name = [], ""
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            name = line[6:]
+        elif line.startswith("+") and not DEPENDENCIES.search(name) and not DOC_PATH.search(name):
+            found += [h.lower() for h in HOST.findall(line)]
+    return [h for h in dict.fromkeys(found) if not HARMLESS_HOST.search(h)
+            and git(["grep", "-qiF", "-e", h, "HEAD"], cwd=repo_dir, check=False).returncode != 0]
 
 
 def only_files(patch, paths):

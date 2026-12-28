@@ -41,6 +41,10 @@ class KeyRejected(CreditsExhausted):
     """A chave é inválida ou não tem permissão: passa para a próxima, como quando faltam créditos."""
 
 
+class TaskDeleted(ManusError):
+    """O dono apagou a tarefa no site ou no app da Manus."""
+
+
 class TaskFailed(ManusError):
     """A tarefa parou com um erro interno da Manus. Às vezes basta pedir para ela continuar."""
 
@@ -174,13 +178,13 @@ class ManusClient:
         return skills
 
     def _account_skills(self):
-        """Skills da conta, lidas uma vez por execução. Sem skills configuradas ou com erro, segue sem elas."""
+        """Skills da conta, lidas uma vez por execução. None se não deu para ler: a tarefa segue sem elas."""
         if self._skills is None and (self.force_names or self.enable_names):
             try:
                 self._skills = self.list_skills()
             except ManusError as e:
                 log(f"Skills: não consegui listar as skills desta chave: {e}")
-                self._skills = []
+                return None
         return self._skills or []
 
     def resolve_skills(self, account_skills):
@@ -188,7 +192,7 @@ class ManusClient:
 
         Skills que a conta não tem são ignoradas."""
         index = {}
-        for sk in account_skills:
+        for sk in account_skills or []:
             sid = next((str(sk[k]) for k in ("id", "skill_id", "uid") if sk.get(k)), None)
             if not sid:
                 continue
@@ -204,7 +208,7 @@ class ManusClient:
                 if hit and hit[0] not in force + enable:
                     out.append(hit[0])
                     used.append(hit[1])
-                elif not hit:
+                elif not hit and account_skills is not None:
                     self.skills_missing.append(n)
         return force, enable, used
 
@@ -341,7 +345,7 @@ class ManusClient:
                     if followup and not _answered(task["messages"]) and now - start < 15 * POLL_S:
                         time.sleep(POLL_S)  # o pedido para continuar ainda não chegou ao status
                         continue
-                    kind = TaskFailed if status == "error" else ManusError
+                    kind = TaskFailed if status == "error" else TaskDeleted
                     raise kind(f"Tarefa {task_id} terminou com status {status}: {err}")
                 late = now - created > timeout_s
                 if late or (waiting_since and now - waiting_since > 6 * POLL_S):

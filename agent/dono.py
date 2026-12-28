@@ -5,7 +5,7 @@ import re
 from registro import log
 from resposta import quiet
 
-REQUEST = re.compile(r"^\s*(?:/|@)?agente\b\s*[:,\-]?\s*(.+)", re.I | re.S)
+REQUEST = re.compile(r"^\s*([/@]?)agente\b\s*([:,]?)\s*(.+)", re.I | re.S)
 UNDO = re.compile(r"(?:desfazer|desfa[çc]a|reverter|reverta|tirar|tire)\s+(?:os?\s+)?(?:ciclos?\s+)?"
                   r"(#?\d+(?:(?:\s*,\s*|\s+e\s+)#?\d+)*)[.!]*", re.I)
 WORDS = {"pausar": ("pausar", "pause", "pausa", "parar", "pare"),
@@ -17,19 +17,34 @@ MAX_TRIES = 2
 def _messages(repo, github, number):
     """Comentários do dono do repositório que começam com "agente", do mais antigo ao mais novo: (id, texto).
 
-    Os de outras pessoas não contam."""
+    Os de outras pessoas não contam. Valem os da conversa e os feitos numa linha do código."""
     since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)
     found = []
-    for page in range(1, 11):
-        comments = github.api("GET", f"/repos/{repo}/issues/{number}/comments"
-                                     f"?per_page=100&page={page}&since={since:%Y-%m-%dT%H:%M:%SZ}")
-        for c in comments:
-            m = REQUEST.match(str(c.get("body") or ""))
-            if m and c.get("author_association") == "OWNER":
-                found.append((str(c["id"]), " ".join(m.group(1).split())[:1200]))
-        if len(comments) < 100:
-            break
-    return found
+    for place, prefix in (("issues", ""), ("pulls", "linha-")):
+        for page in range(1, 11):
+            comments = github.api("GET", f"/repos/{repo}/{place}/{number}/comments"
+                                         f"?per_page=100&page={page}&since={since:%Y-%m-%dT%H:%M:%SZ}")
+            for c in comments:
+                text = _request_in(c)
+                if text:
+                    found.append((str(c.get("created_at") or ""), f"{prefix}{c['id']}", text))
+            if len(comments) < 100:
+                break
+    return [(i, text) for _, i, text in sorted(found, key=lambda f: f[0])]
+
+
+def _request_in(comment):
+    """O que o dono pediu neste comentário, ou None. "Agente N7 está ótimo" não é pedido: falta o "agente:"."""
+    m = REQUEST.match(str(comment.get("body") or ""))
+    if not m or comment.get("author_association") != "OWNER":
+        return None
+    text = " ".join(m.group(3).split())[:1200]
+    if _command(text) or UNDO.fullmatch(text):
+        return text
+    if not m.group(1) and not m.group(2):
+        return None
+    where = f" (no arquivo {comment['path']}, linha {comment.get('line') or '?'})" if comment.get("path") else ""
+    return text + where
 
 
 def _command(text):
@@ -129,12 +144,21 @@ def attended(state, repo, request_id, ok):
 
 
 def tell(repo, github, state, text):
-    """Responde ao dono no PR."""
+    """Responde ao dono no PR. Se o GitHub estiver fora do ar, a resposta vai na próxima execução."""
     try:
         github.comment(repo, _last_pr_number(repo, state),
                        f"{text}\n\n---\n_Gerado automaticamente pelo Agente N7._")
     except Exception as e:  # noqa: BLE001
-        log("Não consegui responder ao pedido no PR:", e)
+        log("Não consegui responder no PR; tento de novo na próxima execução:", e)
+        late = state.setdefault("respostas_atrasadas", {}).setdefault(repo, [])
+        late.append(text)
+        del late[:-10]
+
+
+def send_late(repo, github, state):
+    """Envia as respostas que uma queda do GitHub segurou."""
+    for text in state.get("respostas_atrasadas", {}).pop(repo, []):
+        tell(repo, github, state, text)
 
 
 def request_text(request):

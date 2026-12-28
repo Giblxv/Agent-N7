@@ -10,7 +10,8 @@ from settings import ROOT
 PANEL_PATH = ROOT / "state" / "PAINEL.md"
 MESSAGE_PATH = ROOT / ".mensagem"  # o commit que salva o histórico usa esta linha
 RESULTS = {"commit": "✅ entrou no PR", "pr aberto": "✅ PR aberto", "sem mudanças": "➖ sem mudanças",
-           "desfeito por você": "↩️ desfeito por você", "parada por você": "⏹️ parada por você"}
+           "desfeito por você": "↩️ desfeito por você", "parada por você": "⏹️ parada por você",
+           "apagada por você": "🗑️ apagada por você"}
 
 
 def _cell(text, limit=90):

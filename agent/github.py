@@ -135,6 +135,11 @@ class GitHub:
         git(["config", "user.name", "Agent N7 (Manus)"], cwd=dest)
         git(["config", "user.email", "agent-n7@users.noreply.github.com"], cwd=dest)
 
+    def fetch(self, repo, workdir, branches, *options):
+        """Atualiza origin/<branch> de cada branch. Usa o token: num repositório privado, sem ele não funciona."""
+        refs = [f"+refs/heads/{b}:refs/remotes/origin/{b}" for b in branches]
+        return git_network(["fetch", "--quiet", *options, self.push_url(repo), *refs], cwd=workdir)
+
     def open_pr(self, repo, title, body, head, base, draft):
         """Abre o PR. Numa falha passageira tenta de novo, sem abrir dois: antes procura o que já exista."""
         payload = {"title": clean(title), "head": head, "base": base, "body": clean(body)[:MAX_BODY], "draft": bool(draft)}

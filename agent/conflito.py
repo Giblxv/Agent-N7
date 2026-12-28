@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 import pendente
-from github import git, git_network
+from github import git
 from manus import credits_used, file_attachment
 from registro import clean, log
 from resposta import parse_cycle, quiet
@@ -103,7 +103,7 @@ def finish(repo_cfg, pending, task, github, push):
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp) / "repo"
         github.clone(repo, work, "--depth", "50", "--no-single-branch")
-        git_network(["fetch", "--quiet", "--depth", "500", "origin", base, branch], cwd=work)
+        github.fetch(repo, work, [base, branch], "--unshallow")
         if git(["log", f"origin/{branch}", "--fixed-strings", f"--grep={mark}", "--format=%H", "-1"],
                cwd=work).stdout.strip():
             return {**rec, "result": "commit"}

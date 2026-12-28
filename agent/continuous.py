@@ -29,7 +29,7 @@ import history
 import painel
 import pendente
 import temas
-from github import RETRY_S, GitHubDenied, git, git_network
+from github import MAX_BODY, RETRY_S, GitHubDenied, git, git_network
 from manus import CreditsExhausted, ManusError, ManusTransient, credits_used, file_attachment
 from registro import clean, group, log, step_summary, when
 from resposta import parse_cycle, quiet, title_from_files
@@ -158,7 +158,7 @@ def prepare_branch(repo_cfg, state, github, workdir, base, dry_run, may_solve=Fa
     last = None if prs or not remote_has else _last_pr(repo, github, branch)
     if remote_has and prs:
         git(["checkout", "-B", branch, f"origin/{branch}"], cwd=workdir)
-        conflict = sync_with_base(workdir, base, branch)
+        conflict = sync_with_base(repo, github, workdir, base, branch)
         if conflict is None:
             return branch, prs[0]
         if may_solve and conflito.worth_trying(state, repo, branch, conflict):
@@ -173,7 +173,7 @@ def prepare_branch(repo_cfg, state, github, workdir, base, dry_run, may_solve=Fa
     elif remote_has and _has_unproposed_commits(last, workdir, branch, base):
         # Um ciclo enviou o commit mas o PR não chegou a abrir: continua daqui em vez de apagar o trabalho.
         git(["checkout", "-B", branch, f"origin/{branch}"], cwd=workdir)
-        if sync_with_base(workdir, base, branch) is None:
+        if sync_with_base(repo, github, workdir, base, branch) is None:
             log(f"{branch} tem commits que ainda não estão em nenhum PR; seguindo a partir deles.")
             return branch, None
         if dry_run:
@@ -203,14 +203,20 @@ def _has_unproposed_commits(last_pr, workdir, branch, base):
     return not last_pr or (last_pr.get("head") or {}).get("sha") != tip
 
 
-def sync_with_base(workdir, base, branch):
+def sync_with_base(repo, github, workdir, base, branch):
     """Traz a main mais nova para o branch de trabalho, para a IA partir do código atual
     (outras IAs e pessoas também mexem no repositório). Devolve None ou, se não deu, os arquivos em conflito."""
-    git_network(["fetch", "--quiet", "--depth", "500", "origin", base, branch], cwd=workdir)
-    r = git(["merge", "--no-edit", "-m", f"Atualiza com a {base} mais recente", f"origin/{base}"],
-            cwd=workdir, check=False)
+    merge = ["merge", "--no-edit", "-m", f"Atualiza com a {base} mais recente", f"origin/{base}"]
+    github.fetch(repo, workdir, [base, branch], "--depth", "500")
+    r = git(merge, cwd=workdir, check=False)
     if r.returncode != 0:
         files = conflito.read_conflict(workdir)
+        if not files:  # não é conflito: o ponto em que os dois se separaram ficou fora do histórico baixado
+            github.fetch(repo, workdir, [base, branch], "--unshallow")
+            r = git(merge, cwd=workdir, check=False)
+            if r.returncode == 0:
+                return None
+            files = conflito.read_conflict(workdir)
         git(["merge", "--abort"], cwd=workdir, check=False)
         log(f"Aviso: conflito ao trazer a {base} para {branch}: {', '.join(files) or r.stderr[:300]}")
         return files
@@ -348,7 +354,10 @@ def ensure_pr(repo_cfg, github, branch, base, pr):
             f"Meta: {repo_cfg['cycles_total'] or 'sem limite de'} ciclos. "
             "Os detalhes de cada ciclo ficam nos comentários.\n\n"
             f"{PR_START}{PR_END}\n\n"
-            "Faça o merge quando quiser: o agente recomeça um branch novo a partir da main.\n\n"
+            "**Para aceitar:** clique em **Ready for review** e depois em **Merge pull request**. Faça o merge quando "
+            "quiser: o agente recomeça um branch novo a partir da main.\n\n"
+            "**Para falar com o agente:** comente `agente: ` e o que você quer, `agente: desfazer 12`, `agente: status` "
+            "ou `agente: pausar`.\n\n"
             "---\n_Gerado automaticamente pelo Agente N7 usando créditos da Manus._")
     pr = github.open_pr(repo_cfg["repo"], PR_TITLE, body, branch, base,
                         repo_cfg["draft_prs"])
@@ -372,13 +381,15 @@ def update_pr_list(repo, github, pr, state, rec=None):
     """Mantém na descrição do PR a lista do que já entrou nele. O resto da descrição não é tocado."""
     done = [r for r in [*state.get("runs", []), *([rec] if rec else [])]
             if r.get("result") == "commit" and r.get("pr") == pr.get("html_url")]
-    block = f"{PR_START}\n### O que já entrou neste PR ({len(done)})\n\n{grouped_list(done[-100:])}\n{PR_END}"
-    body = str(pr.get("body") or "")
-    start, end = body.find(PR_START), body.find(PR_END)
-    if 0 <= start < end:
-        body = body[:start] + block + body[end + len(PR_END):]
-    else:
-        body = f"{body}\n\n{block}"
+    old = str(pr.get("body") or "")
+    start, end = old.find(PR_START), old.find(PR_END)
+    before = old[:start] if start >= 0 else old + "\n\n"
+    after = old[end + len(PR_END):] if 0 <= start < end else ""
+    for shown in range(100, 0, -5):  # mostra menos ciclos se a descrição passar do limite do GitHub
+        block = f"{PR_START}\n### O que já entrou neste PR ({len(done)})\n\n{grouped_list(done[-shown:])}\n{PR_END}"
+        if len(before + block + after) <= MAX_BODY:
+            break
+    body = before + block + after
     try:
         # O título ganha a contagem, a não ser que o dono tenha escolhido outro.
         title = f"{PR_TITLE} ({len(done)} ciclos)" if str(pr.get("title") or "").startswith(PR_TITLE) else None
@@ -682,6 +693,7 @@ def record(state, repo_cfg, rec, pending, github):
 def listen(repo_cfg, github, state):
     """Lê os comentários do dono no PR: responde, desfaz ciclos e anota se é para pausar. Não gasta créditos."""
     repo = repo_cfg["repo"]
+    dono.send_late(repo, github, state)
     dono.paused(repo, github, state)
     undo_cycles(repo_cfg, github, state)
     dono.answer(repo, github, state, painel.situation(state, {}))
