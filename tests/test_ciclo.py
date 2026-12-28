@@ -519,6 +519,13 @@ class Dono(Base):
         m.roda()
         self.assertEqual(m.github.prs[0]["title"], "Meu título")
 
+    def test_tarefa_apagada_por_voce(self):
+        m = self.mundo()
+        m.manus.entrega(status="deleted")
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "apagada por você", m.saida)
+        self.assertEqual(m.manus.conta("POST", MENSAGEM), 0)
+
     def test_tarefa_parada_por_voce_nao_volta(self):
         m = self.mundo()
         m.manus.entrega(mensagens=[{"type": "assistant_message", "assistant_message": {"content": "comecei"}},

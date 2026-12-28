@@ -1,6 +1,9 @@
 """O que o dono vê e mexe: painel, resumo da execução, config.json, diagnóstico e gravação do histórico."""
 import datetime as dt
+import json
+import shutil
 import subprocess
+import sys
 import unittest
 
 from apoio import RAIZ, REPO, Mundo, sh
@@ -83,6 +86,14 @@ class Painel(Base):
         m.roda()
         self.assertIn("1 habilidades configuradas não estão na sua conta da Manus: sumiu", m.painel())
 
+    def test_consulta_que_falha_nao_acusa_habilidades(self):
+        m = self.mundo(skills={"force": ["existe"], "enable": []})
+        m.manus.falhas["/v2/skill.list"].extend([500] * 4)
+        m.entrega_patch({"app.py": "x = 1\n"})
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "commit", m.saida)
+        self.assertNotIn("habilidades configuradas", m.painel())
+
     def test_simulacao_e_diagnostico_aparecem_na_pagina_da_execucao(self):
         m = self.mundo()
         resumo = m.dir / "resumo.md"
@@ -115,6 +126,77 @@ class Workflow(unittest.TestCase):
             if dentro:
                 self.assertNotIn("${{ inputs", linha)
                 self.assertNotIn("${{ github.event", linha)
+
+
+def passos():
+    """{nome do passo: script} de agent.yml, lido sem biblioteca de YAML."""
+    achados, nome, recuo = {}, None, None
+    for linha in (RAIZ / ".github/workflows/agent.yml").read_text(encoding="utf-8").splitlines():
+        if linha.startswith("      - name: "):
+            nome, recuo = linha.split("name: ", 1)[1], None
+        elif linha.startswith("        run: "):
+            comando = linha.split("run: ", 1)[1]
+            recuo = 10 if comando == "|" else None
+            achados[nome] = [] if recuo else [comando]
+        elif recuo and (linha.startswith(" " * recuo) or not linha.strip()):
+            achados[nome].append(linha[recuo:])
+        elif linha.strip():
+            recuo = None
+    return {n: "\n".join(linhas) for n, linhas in achados.items()}
+
+
+class WorkflowRodando(Base):
+    """Os comandos do workflow de verdade, na ordem dele, com python, gh e sleep no lugar dos do GitHub."""
+
+    def setUp(self):
+        self.m = m = self.mundo()
+        m.publica({"state/history.json": '{"runs": []}', "config.json": json.dumps(m.cfg)})
+        self.pasta = m.dir / "runner"
+        sh("git", "clone", "-q", "--depth", "1", f"file://{m.bare}", str(self.pasta))
+        shutil.copytree(RAIZ / "agent", self.pasta / "agent", ignore=shutil.ignore_patterns("__pycache__"))
+        self.bin = m.dir / "bin"
+        self.bin.mkdir()
+        self.registro = m.dir / "chamadas.txt"
+        for nome, corpo in {"python": f'exec "{sys.executable}" "$@"', "sleep": f'echo "sleep $1" >> "{self.registro}"',
+                            "gh": f'echo "gh $*" >> "{self.registro}"; [ ! -e "{m.dir}/cai" ] || '
+                                  f'{{ rm "{m.dir}/cai"; exit 1; }}'}.items():
+            (self.bin / nome).write_text(f"#!/bin/bash\n{corpo}\n")
+            (self.bin / nome).chmod(0o755)
+
+    def passo(self, nome, **env):
+        env = self.m.ambiente(REPO="eu/agente", TOKEN="t", **env)
+        env["PATH"] = f"{self.bin}:{env['PATH']}"
+        # O passo de salvar envia para github.com/eu/agente: aponta para o mesmo repositório local.
+        env.update(GIT_CONFIG_COUNT="3", GIT_CONFIG_KEY_2=f"url.file://{self.m.bare}.insteadOf",
+                   GIT_CONFIG_VALUE_2="https://x-access-token:t@github.com/eu/agente.git")
+        r = subprocess.run(["bash", "-e", "-c", passos()[nome]], cwd=self.pasta, env=env, capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+    def test_do_ciclo_ao_proximo_disparo(self):
+        self.m.entrega_patch({"app.py": "x = 1\n"}, titulo="Pelo workflow")
+        codigo, saida = self.passo("Rodar agente")
+        self.assertEqual(codigo, 0, saida)
+        codigo, saida = self.passo("Salvar histórico")
+        self.assertEqual(codigo, 0, saida)
+        self.assertEqual(self.m.commits("main")[0], "Histórico: ciclo 1, entrou no PR: Pelo workflow")
+        self.assertIn(b"Pelo workflow", self.m.arquivo("state/PAINEL.md", "main"))
+        (self.m.dir / "cai").touch()  # o primeiro disparo falha
+        codigo, saida = self.passo("Esperar a próxima janela e disparar a próxima execução")
+        self.assertEqual(codigo, 0, saida)
+        chamadas = self.registro.read_text().splitlines()
+        self.assertEqual([c.split()[0] for c in chamadas], ["sleep", "gh", "sleep", "gh"], saida)
+        self.assertIn("repos/eu/agente/actions/workflows/agent.yml/dispatches -f ref=main", chamadas[-1])
+
+    def test_pausado_nao_dispara(self):
+        (self.pasta / "config.json").write_text(json.dumps({**self.m.cfg, "pausado": True}))
+        codigo, saida = self.passo("Esperar a próxima janela e disparar a próxima execução")
+        self.assertEqual(codigo, 0, saida)
+        self.assertFalse(self.registro.exists(), saida)
+
+    def test_diagnostico(self):
+        codigo, saida = self.passo("Rodar agente", DIAGNOSTICO="true")
+        self.assertEqual(codigo, 0, saida)
+        self.assertIn("Chave #1: 300 créditos", saida)
 
 
 class Segredos(unittest.TestCase):

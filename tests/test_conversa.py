@@ -143,6 +143,39 @@ class Conflito(Base):
         self.assertIn("só juntou este PR com o main", m.github.comentarios[-1][1], m.saida)
 
 
+class HistoricoCurto(Base):
+    """O clone traz só parte do histórico. Isso não pode parecer um conflito."""
+
+    def test_repositorio_privado_com_muitos_commits_na_main(self):
+        m = self.mundo({"cycles_total": 0}, max_cycles_per_run=1)
+        m.github.privado = True
+        so_com_token = {"GIT_CONFIG_KEY_1": "url.file:///nao-existe/.insteadOf"}  # sem o token, nada responde
+        m.entrega_patch({"app.py": NOVO})
+        m.roda(**so_com_token)
+        self.confere_commit(m)
+        sh("bash", "-c", "for i in $(seq 60); do echo $i > n.txt; git add n.txt; "
+           "git -c user.name=D -c user.email=d@x commit -qm $i; done; git push -q origin main", cwd=m.trabalho)
+        m.manus.creditos = 300
+        m.entrega_patch({"b.py": "b = 1\n"}, "manus/evolucao")
+        m.roda(**so_com_token)
+        self.assertEqual((m.ultimo()["result"], len(m.github.prs)), ("commit", 1), m.saida)
+        self.assertNotIn("conflito", m.saida)
+        self.assertEqual(m.arquivo("n.txt"), b"60\n")
+
+    def test_mais_commits_do_que_o_agente_baixa_de_inicio(self):
+        m = self.mundo({"cycles_total": 0}, max_cycles_per_run=1)
+        m.entrega_patch({"app.py": NOVO})
+        m.roda()
+        sh("bash", "-c", "a=$(git rev-parse HEAD); t=$(git rev-parse HEAD^{tree}); for i in $(seq 520); do "
+           "a=$(git -c user.name=D -c user.email=d@x commit-tree $t -p $a -m $i); done; git reset -q --hard $a; "
+           "git push -q origin main", cwd=m.trabalho)
+        m.manus.creditos = 300
+        m.entrega_patch({"b.py": "b = 1\n"}, "manus/evolucao")
+        m.roda()
+        self.assertEqual((m.ultimo()["result"], len(m.github.prs)), ("commit", 1), m.saida)
+        self.assertNotIn("conflito", m.saida)
+
+
 class Variedade(Base):
     """Rodízio de prioridades, tipo de melhoria e o que o dono lê de cada ciclo."""
 
@@ -182,6 +215,34 @@ class Variedade(Base):
         self.assertIn("**Desempenho** (1)\n- **Ciclo 1:** Cache da prévia. A prévia abre na hora. ⚠️ mudou", corpo)
         self.assertIn("**Testes** (1)\n- **Ciclo 2:** Testes da fila", corpo)
         self.assertNotIn("Confira", m.github.comentarios[1][1])
+
+    def test_site_novo_no_codigo_e_destacado(self):
+        m = self.mundo({"cycles_total": 2}, {"app.py": "u = 'https://api.conhecido.com/a'\n"})
+        m.entrega_patch({"b.py": "a = 'https://api.conhecido.com/b'\nb = 'https://novo-site.io/x'\n",
+                         "LEIA.md": "https://documentacao.dev\n"})
+        m.entrega_patch({"c.py": "a = 'http://localhost:8000', 'https://example.com'\n"})
+        m.roda()
+        self.assertIn("endereço novo da internet (novo-site.io)", m.github.comentarios[0][1])
+        self.assertNotIn("Confira", m.github.comentarios[1][1])
+
+    def test_descricao_do_pr_cabe_no_limite_do_github(self):
+        m = self.mundo({"cycles_total": 0}, max_cycles_per_run=1)
+        m.manus.custo = 1
+        m.entrega_patch({"app.py": NOVO})
+        m.roda()
+        estado = m.estado()
+        estado["cycles"][REPO] = 191
+        estado["runs"] = [{"repo": REPO, "cycle": i, "result": "commit", "title": "T" * 150, "beneficio": "b" * 300,
+                           "conferir": ["c" * 400], "pr": m.github.prs[0]["html_url"]} for i in range(1, 192)]
+        m.grava_estado(estado)
+        for i in (2, 3):
+            m.entrega_patch({f"b{i}.py": "b = 1\n"}, "manus/evolucao", titulo=f"Nova {i}")
+            m.roda()
+        corpo = m.github.prs[0]["body"]
+        self.assertLess(len(corpo), 60_000)
+        self.assertEqual(corpo.count("O que já entrou neste PR (193)"), 1)
+        self.assertEqual((corpo.count("<!-- agente-n7:ciclos -->"), corpo.count("Nova 3")), (1, 1))
+        self.assertIn("Ready for review", corpo)
 
     def test_entrega_vazia_ganha_a_segunda_chance(self):
         m = self.mundo({"protected_paths": ["docs/"]})
@@ -236,6 +297,37 @@ class Conversa(Base):
         ultimo = [p for _, r, p in m.manus.pedidos if r == CRIAR][-1]["message"]["content"][0]["text"]
         self.assertIn("«botão maior»", ultimo)
         self.assertNotIn("na fila", m.painel())
+
+    def test_elogio_nao_vira_pedido_pago(self):
+        m = self.com_pr()
+        m.manus.creditos = 5
+        antes = len(m.github.comentarios)
+        m.github.conversa = [(1, "OWNER", "Agente N7 está ótimo"), (2, "OWNER", "agente bom esse"),
+                             (3, "OWNER", "Agente pausar")]
+        m.roda()
+        self.assertEqual([c[1][:8] for c in m.github.comentarios[antes:]], ["Pausado."], m.saida)
+        self.assertNotIn("na fila", m.painel())
+
+    def test_comentario_numa_linha_do_codigo(self):
+        m = self.com_pr()
+        m.github.linhas = [{"id": 1, "author_association": "OWNER", "body": "agente: troque este nome", "path": "app.py",
+                            "line": 2}, {"id": 2, "author_association": "NONE", "body": "agente: x", "path": "app.py"}]
+        m.entrega_patch({"b.py": "b = 1\n"}, "manus/evolucao")
+        m.roda()
+        ultimo = [p for _, r, p in m.manus.pedidos if r == CRIAR][-1]["message"]["content"][0]["text"]
+        self.assertIn("«troque este nome (no arquivo app.py, linha 2)»", ultimo)
+
+    def test_resposta_perdida_numa_queda_chega_depois(self):
+        m = self.com_pr()
+        m.manus.creditos = 5
+        antes = len(m.github.comentarios)
+        m.github.conversa = [(1, "OWNER", "agente: botão maior")]
+        rota = f"/repos/{REPO}/issues/1/comments"
+        m.github.falhas[rota].extend([None, None, None, 500])  # as leituras passam, o envio não
+        m.roda()
+        self.assertIn("Não consegui responder no PR", m.saida)
+        m.roda()
+        self.assertEqual([c[1][:7] for c in m.github.comentarios[antes:]], ["Anotado"], m.saida)
 
     def test_resposta_da_pausa_fala_da_tarefa_em_andamento(self):
         m = self.com_pr()

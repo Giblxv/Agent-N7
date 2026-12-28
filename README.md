@@ -124,7 +124,7 @@ Com `cycles_total` em 0, os ciclos não têm fim. Para parar depois de um númer
 
 **Testes:** por padrão, os testes são rodados pela própria Manus e pelo CI do repositório no PR. O agente confere só a sintaxe dos arquivos mudados, sem executar nada, e diz isso no comentário do PR. Um ciclo com erro de sintaxe é descartado. Usar `test_command` no modo contínuo roda o código gerado no runner do GitHub Actions, que também tem as suas chaves. Só ative se confiar no resultado.
 
-**Fale com o agente pelo PR.** Um comentário seu que comece com `agente:` vira a prioridade do ciclo seguinte. Por exemplo: `agente: deixe o botão de imprimir maior`. Se não der certo em duas tentativas, ele responde ali mesmo dizendo por quê. Para parar tudo pelo celular, comente `agente: pausar`; para voltar, `agente: continuar`. Para tirar do PR o que um ciclo fez, comente `agente: desfazer 12`, com o número dele (ou `desfazer 3 e 5`): não gasta créditos. Para saber como está o trabalho, `agente: status`. Ele responde a cada comentário, até sem créditos, em geral em até 15 minutos. O comentário vale no PR mais recente do agente, mesmo que você já tenha feito o merge. Só valem comentários do dono do repositório. Se você fechar o PR sem fazer o merge, a Manus fica sabendo que aquelas melhorias foram recusadas e não propõe nada parecido.
+**Fale com o agente pelo PR.** Um comentário seu que comece com `agente:`, na conversa ou numa linha do código, vira a prioridade do ciclo seguinte. Por exemplo: `agente: deixe o botão de imprimir maior`. Se não der certo em duas tentativas, ele responde ali mesmo dizendo por quê. Para parar tudo pelo celular, comente `agente: pausar`; para voltar, `agente: continuar`. Para tirar do PR o que um ciclo fez, comente `agente: desfazer 12`, com o número dele (ou `desfazer 3 e 5`): não gasta créditos. Para saber como está o trabalho, `agente: status`. Ele responde a cada comentário, até sem créditos, em geral em até 15 minutos. O comentário vale no PR mais recente do agente, mesmo que você já tenha feito o merge. Só valem comentários do dono do repositório. Se você fechar o PR sem fazer o merge, a Manus fica sabendo que aquelas melhorias foram recusadas e não propõe nada parecido.
 
 **Nada pago se perde.** Assim que a tarefa é criada, o agente a anota em `state/history.json` (`pendente`). Quedas de rede da Manus ou do GitHub são tentadas de novo. Se a execução acabar no meio, a próxima busca o resultado da mesma tarefa, mesmo com os créditos zerados. Uma tarefa que passa de `task_timeout_minutes`, ou que para para fazer uma pergunta, é encerrada para não gastar mais, e o agente aproveita o que ela já entregou. Um patch que não entrou no PR fica guardado por 30 dias em **Artifacts**, no fim da página da execução (só para repositórios públicos).
 
@@ -161,6 +161,7 @@ Para conferir sem gastar créditos, rode o workflow com **diagnostico** marcado:
 | Situação | O que fazer |
 |---|---|
 | ...você não gostou de um ciclo | comente `agente: desfazer 12` no PR, com o número do ciclo |
+| ...gostou e quer aceitar tudo | no PR, clique em **Ready for review** e depois em **Merge pull request** |
 | ...quer uma coisa específica | comente `agente: ` e o pedido no PR, ou use **foco** em **Run workflow** |
 | ...quer saber como está o trabalho | comente `agente: status` no PR, ou abra o [painel](state/PAINEL.md) |
 | ...quer parar um tempo | comente `agente: pausar` no PR, ou ponha `"pausado": true` no `config.json` |
@@ -216,7 +217,7 @@ Os testes rodam o agente de verdade contra uma Manus e um GitHub de mentira, na 
 | `pendente.py` | a tarefa já paga: retomada, correção e entrega recusada |
 | `painel.py` | `state/PAINEL.md` e o resumo de cada execução |
 | `salvar_estado.sh` | leva `state/` para a `main` no fim da execução |
-| `next_run.py` | quanto o workflow espera até a próxima execução |
+| `next_run.py` / `disparar.sh` | quanto o workflow espera, e o disparo da próxima execução |
 | `diagnose.py` | diagnóstico sem gastar créditos |
 
 Opções como `draft_prs`, `steps_per_cycle` e `task_timeout_minutes` valem para todos os repositórios no topo do `config.json`, ou só para um quando estão dentro dele.
@@ -248,4 +249,5 @@ O histórico de tarefas fica em `state/history.json`. O agente usa esse históri
 - **Quando algo precisa de você** (token do GitHub vencido, chave da Manus recusada, repositório arquivado), o aviso aparece no topo do [painel](state/PAINEL.md) e da página da execução. O agente não gasta créditos enquanto isso.
 - **O que a Manus recebe:** em repositório privado, e no modo de um PR, o código vai em anexo. Arquivos de senha (`.env`, `*.key`, `credentials.json` e parecidos) ficam de fora.
 - **O que é barrado antes do envio:** chave ou senha escrita no código, arquivo com mais de 25 MB, atalho para fora do projeto, patch que chegou cortado, mudança que mexe em mais de 300 arquivos ou apaga boa parte deles, e mudança que apaga testes (a não ser que você tenha pedido).
+- **Os testes do seu repositório:** o CI do repositório melhorado roda o código que a Manus escreveu, com os segredos que você deu a esse CI. Deixe ali só o que os testes precisam. O agente nunca altera as automações (`.github/workflows/`) e destaca com ⚠️ os ciclos que mudam dependências, trazem arquivo binário ou citam um site novo.
 - **Uma conta só:** o `max_keys` do `config.json` limita quantas chaves o agente usa, na ordem dos segredos. Hoje é `1`: ele usa só a primeira chave e ignora as outras. A conta grátis tem um teto de 1.500 créditos diários por mês, que zera no dia 1, e a Manus recomenda não manter várias contas.

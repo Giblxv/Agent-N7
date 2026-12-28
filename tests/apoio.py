@@ -196,6 +196,7 @@ class GitHubFalso(Servidor):
         self.config_na_main = {}
         self.vence = None  # validade do token
         self.conversa = []  # comentários de pessoas: (id, autor, texto)
+        self.linhas = []  # comentários em linhas do código, no formato do GitHub
         self.checks = {}  # sha -> lista de check runs
         self.anotacoes = {}  # id do check run -> lista de anotações
 
@@ -222,6 +223,8 @@ class GitHubFalso(Servidor):
             return 200, achados[::-1][:int(params.get("per_page", 30))]
         if rota == f"{base}/pulls":
             return 201, self.abre_pr(corpo["head"], corpo["title"], corpo["base"], corpo["body"], corpo["draft"])
+        if metodo == "GET" and rota.startswith(f"{base}/pulls/") and rota.endswith("/comments"):
+            return 200, self.linhas
         if metodo == "GET" and rota.startswith(f"{base}/pulls/"):
             return 200, self.prs[int(rota.rsplit("/", 1)[1]) - 1]
         if metodo == "PATCH" and rota.startswith(f"{base}/pulls/"):
@@ -333,9 +336,9 @@ class Mundo:
             "MANUS_POLL_SECONDS": "0.02", "AGENT_RETRY_SECONDS": "0.01",
             # O git troca o endereço do GitHub pelo repositório local.
             "GIT_CONFIG_COUNT": "2",
-            "GIT_CONFIG_KEY_0": f"url.{self.dir}/github/.insteadOf",
+            "GIT_CONFIG_KEY_0": f"url.file://{self.dir}/github/.insteadOf",
             "GIT_CONFIG_VALUE_0": f"https://x-access-token:{TOKEN}@github.com/",
-            "GIT_CONFIG_KEY_1": f"url.{self.dir}/github/.insteadOf",
+            "GIT_CONFIG_KEY_1": f"url.file://{self.dir}/github/.insteadOf",
             "GIT_CONFIG_VALUE_1": "https://github.com/",
         })
         env.update(extra)
