@@ -3,9 +3,14 @@ import datetime as dt
 import re
 
 from registro import log
+from resposta import quiet
 
 REQUEST = re.compile(r"^\s*(?:/|@)?agente\b\s*[:,\-]?\s*(.+)", re.I | re.S)
-UNDO = re.compile(r"(?:desfazer|desfa[çc]a|reverter|reverta|tirar|tire)\s+(?:o\s+)?(?:ciclo\s+)?#?(\d+)[.!]*", re.I)
+UNDO = re.compile(r"(?:desfazer|desfa[çc]a|reverter|reverta|tirar|tire)\s+(?:os?\s+)?(?:ciclos?\s+)?"
+                  r"(#?\d+(?:(?:\s*,\s*|\s+e\s+)#?\d+)*)[.!]*", re.I)
+WORDS = {"pausar": ("pausar", "pause", "pausa", "parar", "pare"),
+         "continuar": ("continuar", "continue", "continua", "voltar", "volte"),
+         "status": ("status", "situação", "situacao", "como está", "como esta", "como está?")}
 MAX_TRIES = 2
 
 
@@ -28,11 +33,9 @@ def _messages(repo, github, number):
 
 
 def _command(text):
-    """"pausar", "continuar" ou None se for um pedido de trabalho."""
-    word = text.strip(" .!").casefold()
-    if word in ("pausar", "pause", "pausa", "parar", "pare"):
-        return "pausar"
-    return "continuar" if word in ("continuar", "continue", "continua", "voltar", "volte") else None
+    """"pausar", "continuar", "status" ou None se for um pedido de trabalho."""
+    word = text.strip(" .!?").casefold()
+    return next((command for command, words in WORDS.items() if word in words), None)
 
 
 def _last_pr_number(repo, state):
@@ -45,7 +48,8 @@ def _last_pr_number(repo, state):
 def _pending_messages(repo, github, number, state):
     done = state.get("pedidos", {}).get(repo, {})
     try:
-        return [(i, text) for i, text in _messages(repo, github, number) if done.get(i, 0) < MAX_TRIES] if number else []
+        found = _messages(repo, github, number) if number else []
+        return [(i, text) for i, text in found if done.get(i, 0) < MAX_TRIES]
     except Exception as e:  # noqa: BLE001
         log("Aviso: não consegui ler os comentários do PR:", e)
         return []
@@ -59,9 +63,10 @@ def next_request(repo, github, pr, state):
 
 
 def undo_requests(repo, github, state):
-    """Pedidos "agente: desfazer 12" ainda não atendidos: [(id, número do ciclo)]."""
+    """Pedidos "agente: desfazer 12" ou "desfazer 3 e 5" ainda não atendidos: [(id, números dos ciclos)]."""
     found = _pending_messages(repo, github, _last_pr_number(repo, state), state)
-    return [(i, int(m.group(1))) for i, m in ((i, UNDO.fullmatch(text)) for i, text in found) if m]
+    asked = [(i, UNDO.fullmatch(text)) for i, text in found]
+    return [(i, [int(n) for n in re.findall(r"\d+", m.group(1))][:20]) for i, m in asked if m]
 
 
 def paused(repo, github, state):
@@ -70,7 +75,8 @@ def paused(repo, github, state):
     if not number:
         return False
     try:
-        orders = [c for c in (_command(text) for _, text in _messages(repo, github, number)) if c]
+        commands = [_command(text) for _, text in _messages(repo, github, number)]
+        orders = [c for c in commands if c in ("pausar", "continuar")]
     except Exception as e:  # noqa: BLE001
         log("Aviso: não consegui ler os comentários do PR:", e)
         return bool(state.get("pausado_pelo_dono"))
@@ -81,10 +87,44 @@ def paused(repo, github, state):
     return bool(state.get("pausado_pelo_dono"))  # sem comando recente, continua como estava
 
 
+def answer(repo, github, state, situation):
+    """Responde a cada comentário novo do dono e guarda, para o painel, os pedidos que ainda estão na fila."""
+    number = _last_pr_number(repo, state)
+    waiting = _pending_messages(repo, github, number, state)
+    queue = {i: text for i, text in waiting if not _command(text) and not UNDO.fullmatch(text)}
+    state.setdefault("na_fila", {})[repo] = queue
+    seen = state.setdefault("respondidos", {}).setdefault(repo, [])
+    new = [(i, text) for i, text in waiting if i not in seen and not UNDO.fullmatch(text)]  # desfazer tem a sua resposta
+    orders = [i for i, text in new if _command(text) in ("pausar", "continuar")]
+    for i, text in new:
+        seen.append(i)
+        command = _command(text)
+        if command in ("pausar", "continuar") and i != orders[-1]:
+            continue  # vale o último
+        busy = " A tarefa que já está na Manus termina antes." if state.get("pendente") else ""
+        tell(repo, github, state, {
+            "pausar": f'Pausado.{busy} Para voltar, comente "agente: continuar".',
+            "continuar": f"Voltei. {situation}",
+            "status": f"{situation}\n\n{_latest(state, repo)}",
+            None: f"Anotado, vai ser a prioridade do próximo ciclo. {situation}"}[command])
+    del seen[:-200]
+
+
+def _latest(state, repo):
+    runs = [r for r in state["runs"] if r.get("repo") == repo and r.get("title")][-5:]
+    queue = state.get("na_fila", {}).get(repo) or {}
+    lines = [f"- Ciclo {r.get('cycle')}: {quiet(r['title'])} ({str(r.get('result')).split(':')[0]})"
+             for r in reversed(runs)]
+    return ("Últimos ciclos:\n" + "\n".join(lines) if lines else "") + (
+        f"\n\nPedidos seus na fila: {len(queue)}." if queue else "")
+
+
 def attended(state, repo, request_id, ok):
     """Conta a tentativa. Um pedido que não deu certo é tentado mais uma vez. Devolve True na desistência."""
     done = state.setdefault("pedidos", {}).setdefault(repo, {})
     done[request_id] = MAX_TRIES if ok else done.get(request_id, 0) + 1
+    if done[request_id] >= MAX_TRIES:
+        state.get("na_fila", {}).get(repo, {}).pop(request_id, None)
     return not ok and done[request_id] >= MAX_TRIES
 
 

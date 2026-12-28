@@ -39,9 +39,14 @@ def situation(state, cfg):
         return f"⏳ Tarefa em andamento na Manus desde {when(started)}. A próxima execução busca o resultado."
     until = history.paused_until(state)
     if until:
-        since = history.parse(state.get("parado_desde"))
-        return (f"💤 Em pausa até {when(until)}: {state.get('motivo_pausa') or 'sem créditos'}"
-                + (f", desde {when(since)}." if since else "."))
+        reason = state.get("motivo_pausa") or "sem créditos"
+        last = max((m for m in map(history.run_time, state.get("runs", [])) if m), default=None)
+        since = history.parse(state.get("parado_desde")) or last
+        text = f"💤 Em pausa até {when(until)}: {reason}" + (f", desde {when(since)}." if since else ".")
+        if reason == "sem créditos" and last and dt.datetime.now(dt.timezone.utc) - last > dt.timedelta(days=2):
+            text += (" A renovação diária não trouxe créditos: a conta grátis da Manus tem um teto por mês, que zera no "
+                     "dia 1. O agente confere o saldo sozinho e volta assim que houver créditos.")
+        return text
     until = history.wait_until(state)
     if until:
         return f"🔌 Esperando até {when(until)}: algum serviço está fora do ar ou recusando o agente."
@@ -146,8 +151,17 @@ def render(state, cfg):
             lines.append(f"- **CI do PR:** ❌ quebrado ({_cell(', '.join(broken))}). O próximo ciclo conserta.")
         pr = next((r["pr"] for r in reversed(mine) if r.get("pr")), None)
         if pr:
-            waiting = sum(r.get("pr") == pr and r.get("result") == "commit" for r in mine)
-            lines.append(f"- **Pull request mais recente:** {pr}" + (f", com {waiting} ciclos" if waiting > 1 else ""))
+            inside = [r for r in mine if r.get("pr") == pr and r.get("result") == "commit"]
+            first = history.run_time(inside[0]) if inside else None
+            days = (now - first).days if first else 0
+            lines.append(f"- **Pull request mais recente:** {pr}"
+                         + (f", com {len(inside)} ciclos" if len(inside) > 1 else "")
+                         + (f", aberto há {days} dias" if days > 1 else "") + "."
+                         + (" Já está grande: quanto mais cresce, mais difícil de revisar e mais fácil de dar conflito. "
+                            "Se ainda não fez o merge, vale fazer." if len(inside) >= 50 else ""))
+        queue = state.get("na_fila", {}).get(repo) or {}
+        if queue:
+            lines.append("- **Seus pedidos na fila:** " + "; ".join(f"«{_cell(t, 100)}»" for t in queue.values()) + ".")
         lines += [*_week(mine, now), "", _table(mine[-15:])]
     missing = state.get("skills_faltando")
     if missing:

@@ -52,7 +52,7 @@ def work(repos, clients, github, cfg, state, deadline):
     if not DRY_RUN:
         for repo_cfg in repos:
             if repo_cfg.get("mode") == "continuous":
-                continuous.undo_cycles(repo_cfg, github, state)  # não depende de créditos nem da pausa
+                continuous.listen(repo_cfg, github, state)  # não depende de créditos nem da pausa
     if not DRY_RUN and (not pendente.collect(repos, clients, github, state, deadline, modes)
                         or still_paused(state, clients)):
         return
