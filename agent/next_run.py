@@ -17,11 +17,15 @@ def seconds_to_wait():
     if cfg.get("pausado"):
         return -1
     state = history.load()
-    if state.get("pendente"):
-        return MINIMO  # há uma tarefa paga esperando para ser buscada
     now = dt.datetime.now(dt.timezone.utc)
+    later = history.wait_until(state)
+    if state.get("pendente"):
+        # Há uma tarefa paga esperando para ser buscada: não espera a pausa por créditos.
+        return int(max(MINIMO, (later - now).total_seconds() + 60 if later else 0))
+    if state.get("pausado_pelo_dono"):
+        return MAXIMO  # quem percebe o "agente: continuar" é o agendamento
     # A pausa por créditos e a espera por algo fora do ar valem para todos os repositórios.
-    until = [moment for moment in (history.paused_until(state), history.wait_until(state)) if moment]
+    until = [moment for moment in (history.paused_until(state), later) if moment]
     wait = max([(moment - now).total_seconds() + 60 for moment in until] or [0])
     return int(min(max(wait, _next_work(cfg, state, now), MINIMO), MAXIMO))
 

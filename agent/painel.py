@@ -29,6 +29,8 @@ def _day(run):
 def situation(state, cfg):
     if cfg.get("pausado"):
         return '⏸️ Pausado por você (`"pausado": true` no config.json).'
+    if state.get("pausado_pelo_dono"):
+        return '⏸️ Pausado pelo seu comentário no PR. Para voltar, comente "agente: continuar".'
     if state.get("pendente"):
         started = dt.datetime.fromtimestamp(state["pendente"].get("inicio") or 0, dt.timezone.utc)
         return f"⏳ Tarefa em andamento na Manus desde {when(started)}. A próxima execução busca o resultado."
@@ -62,6 +64,18 @@ def _warnings(state):
     if not notes:
         return []
     return ["", "## ⚠️ Precisa de você", "", *(f"- {_cell(n.get('texto'), 500)}" for n in notes.values())]
+
+
+def check_token(state, github):
+    """Avisa quando o token do GitHub está para vencer. O dono precisa de tempo para trocar."""
+    if not github.expires:
+        return
+    left = (github.expires - dt.datetime.now(dt.timezone.utc)).days
+    if left < 10:
+        history.warn(state, "token", f"O token do GitHub (segredo GH_PAT) vence em {when(github.expires)}. Crie outro "
+                                     "em github.com/settings/personal-access-tokens e troque o segredo antes disso.")
+    else:
+        history.solved(state, "token")
 
 
 def annotate(text):
@@ -99,7 +113,8 @@ def render(state, cfg):
             lines.append(f"- **Custo médio:** {sum(spent) / len(spent):.0f} créditos por tarefa.")
         pr = next((r["pr"] for r in reversed(mine) if r.get("pr")), None)
         if pr:
-            lines.append(f"- **Pull request mais recente:** {pr}")
+            waiting = sum(r.get("pr") == pr and r.get("result") == "commit" for r in mine)
+            lines.append(f"- **Pull request mais recente:** {pr}" + (f", com {waiting} ciclos" if waiting > 1 else ""))
         lines += ["", _table(mine[-15:])]
     return clean("\n".join(lines) + "\n")
 

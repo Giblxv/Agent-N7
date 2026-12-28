@@ -1,7 +1,9 @@
 """GitHub: API, clone e envio. O token só aparece dentro deste módulo."""
+import datetime as dt
 import http.client
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -61,6 +63,7 @@ def retry_wait(headers, attempt):
 class GitHub:
     def __init__(self, token):
         self._token = token
+        self.expires = None  # quando o token vence, se o GitHub informou
 
     def api(self, method, path, payload=None):
         """Chama a API. Leituras são repetidas em falha passageira; escritas não, para não duplicar."""
@@ -80,6 +83,7 @@ class GitHub:
             )
             try:
                 with urllib.request.urlopen(req, timeout=60) as r:
+                    self._note_expiry(r.headers.get("GitHub-Authentication-Token-Expiration"))
                     return json.loads(r.read().decode() or "{}")
             except urllib.error.HTTPError as e:
                 body, headers = e.read().decode(errors="replace"), e.headers
@@ -92,11 +96,19 @@ class GitHub:
                 raise error
             time.sleep(retry_wait(headers, attempt))
 
+    def _note_expiry(self, text):
+        # Vem como "2027-01-05 03:00:00 UTC" ou "2027-01-05 03:00:00 -0300".
+        m = re.match(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)", text or "")
+        if m:
+            self.expires = dt.datetime.fromisoformat(f"{m.group(1)}T{m.group(2)}+00:00")
+
     def repo_info(self, repo):
         """Dados do repositório. GitHubDenied explica o que o dono precisa arrumar quando não dá para trabalhar."""
         try:
             info = self.api("GET", f"/repos/{repo}")
         except RuntimeError as e:
+            if "rate limit" in str(e).lower():
+                raise
             if "HTTP 401" in str(e):
                 raise GitHubDenied("O token do GitHub (segredo GH_PAT) venceu ou foi apagado. Crie outro em "
                                    "github.com/settings/personal-access-tokens e troque o segredo.") from None

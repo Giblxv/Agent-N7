@@ -83,10 +83,12 @@ def main():
     started = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
     # Um só limite para a execução inteira, com folga para o job do GitHub (350 min) salvar o histórico.
     deadline = time.time() + float(cfg.get("max_run_minutes", 320)) * 60
+    github = GitHub(gh_token)
     try:
-        work(repos, clients, GitHub(gh_token), cfg, state, deadline)
+        work(repos, clients, github, cfg, state, deadline)
     finally:
         if not DRY_RUN:
+            painel.check_token(state, github)
             painel.publish(state, cfg, started)
 
 

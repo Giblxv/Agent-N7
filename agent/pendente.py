@@ -7,12 +7,20 @@ import re
 import time
 
 import history
-from manus import CreditsExhausted, ManusError, TaskPending, credits_used, download, extract_outputs
-from registro import clean, log
-from settings import ROOT
+from github import GitHubDenied
+from manus import (CreditsExhausted, ManusError, TaskFailed, TaskPending, credits_used, download, extract_outputs,
+                   stopped_by_user)
+from registro import clean, log, when
+from settings import ROOT, ConfigError
+from workspace import SECRETS
 
-MAX_TRIES = 3  # quantas vezes tentar entregar no GitHub o resultado de uma mesma tarefa
+TRIES_NOW = 3  # tentativas seguidas de entregar no GitHub o resultado de uma mesma tarefa
+MAX_TRIES = 24  # no total, em execuções espaçadas de 15 min (cerca de 2 horas)
 OUT = ROOT / "saida"  # o workflow guarda esta pasta como arquivo da execução
+
+
+CONTINUE = ("A tarefa parou com um erro interno. Continue de onde parou, sem recomeçar, e entregue no formato pedido no "
+            "começo.")
 
 
 class Refused(Exception):
@@ -50,7 +58,7 @@ def note(state, client, repo, task_id, base, private, **extra):
     history.save(state)
 
 
-def finish(repo_cfg, client, github, state, deadline, deliver, fix_request=None):
+def finish(repo_cfg, client, github, state, deadline, deliver, fix_request):
     """Espera a tarefa e a entrega com deliver(). Devolve o registro, ou None se ela fica para a próxima execução."""
     pending = state["pendente"]
     rec = {k: pending[k] for k in ("repo", "cycle", "task") if k in pending}
@@ -58,12 +66,14 @@ def finish(repo_cfg, client, github, state, deadline, deliver, fix_request=None)
         rec["skills"] = pending["skills"]
     timeout = int(repo_cfg["task_timeout_minutes"]) * 60
     task = {"messages": []}
+    failed_now = 0
     while True:
         try:
             task = client.wait(pending["task"], timeout, deadline, followup=bool(pending.get("correcao")))
             spent = credits_used(task)
             if spent is not None:
                 rec["credits"] = spent
+            github.repo_info(pending["repo"])  # token vencido ou repositório arquivado: GitHubDenied
             rec.update(deliver(repo_cfg, pending, task, github, state))
             if pending.get("correcao"):
                 rec["corrigido"] = pending["correcao"]
@@ -72,28 +82,50 @@ def finish(repo_cfg, client, github, state, deadline, deliver, fix_request=None)
             return None
         except Refused as e:
             log(f"Entrega recusada ({e.result}): {e.detail[-1500:]}")
-            if fix_request and repo_cfg["second_chance"] and _ask_fix(client, state, pending, e, fix_request(state, pending)):
+            if stopped_by_user(task):
+                log("Você parou esta tarefa na Manus; não vou pedir correção.")
+                e.result = "parada por você"
+            elif repo_cfg["second_chance"] and _ask_fix(client, state, pending, e, fix_request(state, pending)):
                 continue
             rec.update(e.rec, result=e.result)
             rec.setdefault("next_ideas", []).insert(0, f"\"{rec.get('title')}\" não entrou ({e.result}); "
                                                        "se voltar ao tema, tente outra abordagem")
             if e.patch:
                 _keep(pending, "recusado.patch", e.patch.encode("utf-8", errors="surrogateescape"))
+        except TaskFailed as e:
+            # "Erro irrecuperável" da Manus costuma ser passageiro, e o trabalho feito até ali continua na tarefa.
+            log(str(e))
+            if repo_cfg["second_chance"] and _ask_fix(client, state, pending, Refused("tarefa parou com erro", "", {}),
+                                                      CONTINUE):
+                continue
+            rec["result"] = f"erro manus: {str(e)[:300]}"
         except (CreditsExhausted, ManusError) as e:
             rec["result"] = f"erro manus: {str(e)[:300]}"
+        except (GitHubDenied, ConfigError) as e:
+            history.warn(state, pending["repo"], str(e))
+            log(f"O resultado pago fica guardado até você resolver. Tento de novo {_later(state, 60)}.")
+            return None
         except Exception as e:  # noqa: BLE001
             # O resultado já está pago e continua guardado na Manus: vale tentar entregar de novo.
             pending["tentativas"] += 1
+            failed_now += 1
+            history.save(state)
             if pending["tentativas"] < MAX_TRIES:
-                history.save(state)
-                log(f"Não consegui entregar a tarefa {pending['task']} ({e}); tentando de novo.")
-                continue
+                log(f"Não consegui entregar a tarefa {pending['task']} ({e}).")
+                if failed_now < TRIES_NOW:
+                    continue
+                log(f"O resultado pago fica guardado. Tento de novo {_later(state, 15)}.")
+                return None
             rec["result"] = f"erro: {str(e)[:300]}"
             _keep_answer(pending, task)
         if "credits" in rec:
             log(f"  créditos gastos: {rec['credits']}")
         state.pop("pendente", None)
         return rec
+
+
+def _later(state, minutes):
+    return when(history.retry_later(state, minutes))
 
 
 def _ask_fix(client, state, pending, refused, text):
@@ -121,8 +153,8 @@ def _keep(pending, name, data):
     OUT.mkdir(exist_ok=True)
     prefix = f"ciclo-{pending['cycle']}" if "cycle" in pending else pending["task"]
     name = f"{prefix}-{re.sub(r'[^A-Za-z0-9._-]', '_', name)[-80:]}"
-    (OUT / name).write_bytes(clean(data.decode("utf-8", errors="surrogateescape"))
-                             .encode("utf-8", errors="surrogateescape"))
+    text = SECRETS.sub("***", clean(data.decode("utf-8", errors="surrogateescape")))
+    (OUT / name).write_bytes(text.encode("utf-8", errors="surrogateescape"))
     log(f"Guardei a entrega em saida/{name}"
         + (" (veja em Artifacts, no fim da página da execução)." if os.environ.get("GITHUB_ACTIONS") else "."))
 
@@ -158,7 +190,7 @@ def collect(repos, clients, github, state, deadline, modes):
     rec = finish(repo_cfg, _owner_of(pending["task"], clients), github, state, deadline, deliver, fix_request)
     if rec is None:
         return False
-    record(state, repo_cfg, rec, pending)
+    record(state, repo_cfg, rec, pending, github)
     return True
 
 

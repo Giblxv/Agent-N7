@@ -12,6 +12,7 @@ import urllib.request
 
 import history
 import settings
+from github import GitHub
 from manus import AUTH_HEADER, BASE_URL, ManusClient, ManusError
 from registro import clean, protect, when
 
@@ -76,6 +77,30 @@ def probe_v2(keys, tasks):
                     break
 
 
+def github_report(cfg):
+    """O token do GitHub enxerga cada repositório e pode escrever nele? Só leitura."""
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    protect(token)
+    print("=== GITHUB ===")
+    if not token:
+        print("Falta o token: crie o segredo GH_PAT.\n")
+        return
+    github = GitHub(token)
+    for repo in settings.repos(cfg):
+        try:
+            info = github.repo_info(repo["repo"])
+        except RuntimeError as e:
+            print(f"{repo['repo']}: {clean(e)}")
+            continue
+        can_push = (info.get("permissions") or {}).get("push")
+        print(f"{repo['repo']}: {'privado' if info.get('private') else 'público'}, "
+              + ("o token pode enviar código." if can_push else "o token NÃO pode enviar código. Dê a ele "
+                 "Contents: Read and write e Pull requests: Read and write."))
+    if github.expires:
+        print(f"O token vence em {when(github.expires)}.")
+    print()
+
+
 def credits_report(keys, cfg):
     print("=== SALDO POR CHAVE ===")
     for i, key in enumerate(keys, 1):
@@ -119,6 +144,7 @@ def main():
     cfg = settings.load_config()
     keys = settings.limit_keys(settings.load_keys(), cfg)  # as mesmas chaves que o agente usa, nenhuma a mais
     protect(*settings.load_keys())
+    github_report(cfg)
     if keys:
         credits_report(keys, cfg)
         skills_report(keys, cfg)
