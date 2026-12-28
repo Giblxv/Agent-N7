@@ -140,7 +140,7 @@ Precisa só de Python 3.9+ e git, sem dependências extras.
 python3 -m unittest discover -s tests
 ```
 
-Os testes rodam o agente de verdade contra uma Manus e um GitHub de mentira, na sua máquina: nenhum crédito é gasto. O workflow **Testes** faz o mesmo em cada pull request.
+Os testes rodam o agente de verdade contra uma Manus e um GitHub de mentira, na sua máquina: nenhum crédito é gasto. O workflow **Testes** faz o mesmo no GitHub a cada mudança no código do agente.
 
 ## Onde cada coisa mora
 

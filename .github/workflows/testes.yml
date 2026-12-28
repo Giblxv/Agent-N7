@@ -1,8 +1,9 @@
 name: Testes
 
-# Roda a cada mudança proposta. Usa Manus e GitHub simulados: sem segredos e sem gastar créditos.
+# Roda a cada mudança no código do agente, em qualquer branch. Usa Manus e GitHub simulados: sem segredos e sem gastar créditos.
 on:
-  pull_request:
+  push:
+    # O histórico gravado na main a cada execução (state/) não dispara os testes.
     paths: ["agent/**", "tests/**", "config.json", ".github/workflows/testes.yml"]
   workflow_dispatch:
 
