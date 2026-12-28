@@ -70,6 +70,8 @@ ETAPA 2 — LINHA DE RACIOCÍNIO COM {steps} PASSOS
 ETAPA 3 — EXECUÇÃO
 - Execute os {steps} passos, um atrás do outro, tomando as decisões sozinho.
 - Rode os testes. Só entregue mudanças com os testes passando.
+- Se mexer em tela, painel ou página: abra-a num navegador de verdade, confira que o console não tem erro e use o
+  que mudou, do primeiro clique ao fim. Um erro de digitação que trava a tela não aparece nos testes comuns.
 - Mudanças reais, seguras e revisáveis. Não reescreva o projeto inteiro, não apague
   funcionalidades, não adicione segredos nem dados pessoais, mantenha o estilo do projeto.
 - NÃO crie notas de versão/release (ex.: docs/releases/*), NÃO mude o número da versão do

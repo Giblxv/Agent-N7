@@ -1,6 +1,7 @@
 """Peças soltas: leitura da resposta, conferência de sintaxe, testes do repositório e erros da Manus."""
 import os
 import random
+import shutil
 import sys
 import tempfile
 import time
@@ -45,6 +46,34 @@ class Patch(unittest.TestCase):
             workspace.write_files(d, [{"path": "w.txt", "content": "a\nc\n"}, {"path": "n.txt", "content": "a\n"}])
             self.assertEqual((Path(d) / "w.txt").read_bytes(), b"a\r\nc\r\n")
             self.assertEqual((Path(d) / "n.txt").read_bytes(), b"a\n")
+
+
+@unittest.skipUnless(shutil.which("node"), "sem node nesta máquina")
+class Scripts(unittest.TestCase):
+    def erros(self, antes, depois):
+        with tempfile.TemporaryDirectory() as d:
+            git(["init", "-q"], cwd=d)
+            for nome, texto in antes.items():
+                (Path(d) / nome).write_text(texto)
+            git(["add", "-A"], cwd=d)
+            git(["-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "--allow-empty", "-m", "x"], cwd=d)
+            for nome, texto in depois.items():
+                (Path(d) / nome).write_text(texto)
+            return workspace.check_syntax(d, list(depois))
+
+    def test_erro_no_javascript_e_visto_sem_executar(self):
+        self.assertEqual(self.erros({"a.js": "let x = 1;\n"}, {
+            "a.js": "import x from './b.js';\nexport default x;\n", "b.js": "module.exports = () => { return 1; };\n",
+            "c.js": "process.exit(9); throw 1;\n", "d.jsx.js": "const a = <div/>;\n",
+            "p.html": '<script src="x.js"></script><script>let a = 1;</script><script type="text/template"><% %></script>',
+            "s.sh": "if true; then echo a; fi\n"}), [])
+        ruins = self.erros({"p.html": "<script>let a = 1;</script>"}, {
+            "a.js": "let x = {;\n", "p.html": "<p>x</p><script>function f( { </script>", "s.sh": "if true; then\n"})
+        self.assertEqual([r.split(":")[0] for r in ruins], ["a.js", "p.html", "s.sh"], ruins)
+        self.assertIn("SyntaxError", ruins[0])
+
+    def test_defeito_que_ja_existia_nao_e_culpa_do_ciclo(self):
+        self.assertEqual(self.erros({"a.js": "let x = {;\n"}, {"a.js": "let x = {;\n// y\n"}), [])
 
 
 class Branch(unittest.TestCase):

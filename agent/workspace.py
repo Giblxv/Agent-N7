@@ -4,6 +4,7 @@ import fnmatch
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -305,7 +306,49 @@ def check_syntax(repo_dir, paths):
             problems.append(f"{path}: JSON inválido")
         elif path.endswith(".toml") and old is not None and _is_toml(old) and not _is_toml(new):
             problems.append(f"{path}: TOML inválido")
+        elif path.endswith((".js", ".mjs", ".cjs", ".html", ".htm", ".sh")):
+            error = _script_error(new, path)
+            if error and (old is None or not _script_error(old, path)):
+                problems.append(f"{path}: {error}")
     return problems
+
+
+INLINE_SCRIPT = re.compile(rb"(?is)<script(?![^>]*\ssrc\s*=)([^>]*)>(.*?)</script\s*>")
+
+
+def _script_error(data, path):
+    """O erro de sintaxe de um JavaScript (solto ou dentro de uma página) ou de um script de shell, ou None.
+
+    node --check e bash -n só leem, não executam. Sem o programa na máquina, não há conferência."""
+    if path.endswith(".sh"):
+        return _parse_error(["bash", "-n"], [".sh"], data)
+    if path.endswith((".html", ".htm")):
+        blocks = [body for kind, body in INLINE_SCRIPT.findall(data)
+                  if not re.search(rb"(?i)\btype\s*=", kind) or re.search(rb"(?i)javascript|module", kind)]
+    else:
+        blocks = [data]
+    # O mesmo código pode ser script ou módulo: só é erro se não servir como nenhum dos dois.
+    return next(filter(None, (_parse_error(["node", "--check"], [".cjs", ".mjs"], b) for b in blocks)), None)
+
+
+def _parse_error(command, suffixes, data):
+    error = None
+    if not shutil.which(command[0]):
+        return None
+    with tempfile.TemporaryDirectory() as folder:
+        for suffix in suffixes:
+            script = Path(folder) / f"trecho{suffix}"
+            script.write_bytes(data)
+            try:
+                r = subprocess.run([*command, str(script)], capture_output=True, env=_safe_env(), timeout=60, check=False)
+            except (OSError, subprocess.TimeoutExpired):
+                return None
+            if r.returncode == 0:
+                return None
+            lines = r.stderr.decode(errors="replace").replace(str(script), "trecho").splitlines()
+            error = error or next((x for x in lines if "Error" in x), lines[0] if lines else "erro de sintaxe")
+    # JSX não é JavaScript puro, mas é código normal em projetos React.
+    return None if "Unexpected token '<'" in error else error[:300]
 
 
 DEPENDENCIES = re.compile(r"(^|/)(requirements[^/]*\.txt|pyproject\.toml|setup\.(py|cfg)|Pipfile|package(-lock)?\.json|"
