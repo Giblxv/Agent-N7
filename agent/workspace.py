@@ -44,7 +44,7 @@ SECRETS = re.compile("|".join([
     r"xox[baprs]-[0-9A-Za-z-]{20,}", r"sk-[A-Za-z0-9_-]{32,}", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"]))
 
 
-def _is_sensitive(path):
+def is_sensitive(path):
     name = path.name.lower()
     return (name.startswith((".env", "id_rsa", "id_ed25519")) or name.endswith((".pem", ".key", ".pfx", ".p12"))
             or bool(re.search(r"(^|[._-])(secrets?|credentials?|credenciais|senhas?|chaves|tokens?)[._-]", name)
@@ -57,7 +57,7 @@ def build_context(repo_dir, max_bytes, max_file_bytes):
     for path in sorted(repo_dir.rglob("*")):
         rel = path.relative_to(repo_dir)
         if (any(p in SKIP_DIRS for p in rel.parts) or path.is_symlink() or not path.is_file()
-                or _is_sensitive(path)):
+                or is_sensitive(path)):
             continue
         if path.suffix.lower() not in TEXT_EXT or path.name in SKIP_FILES:
             tree.append(str(rel))
@@ -122,7 +122,7 @@ def write_files(repo_dir, files):
     return applied
 
 
-def _is_under(path, prefixes):
+def is_protected(path, prefixes):
     """O caminho é um dos protegidos ou está dentro de um deles? Aceita curingas ("*.iss", "docs/**").
 
     Não diferencia maiúsculas nem a forma do acento."""
@@ -156,7 +156,7 @@ def stage_changes(repo_dir, protected):
     kept, dropped = [], []
     for path in _staged(repo_dir):
         existed = git(["cat-file", "-e", f"HEAD:{path}"], cwd=repo_dir, check=False).returncode == 0
-        if _is_under(path, [*ALWAYS_PROTECTED, *protected]):
+        if is_protected(path, [*ALWAYS_PROTECTED, *protected]):
             dropped.append(path)
         elif not (_is_junk(path) and not existed):
             kept.append(path)
@@ -279,6 +279,39 @@ def check_syntax(repo_dir, paths):
         elif path.endswith(".toml") and old is not None and _is_toml(old) and not _is_toml(new):
             problems.append(f"{path}: TOML inválido")
     return problems
+
+
+DEPENDENCIES = re.compile(r"(^|/)(requirements[^/]*\.txt|pyproject\.toml|setup\.(py|cfg)|Pipfile|package(-lock)?\.json|"
+                          r"yarn\.lock|pnpm-lock\.yaml|pubspec\.(yaml|lock)|build\.gradle(\.kts)?|pom\.xml|go\.(mod|sum)|"
+                          r"Cargo\.(toml|lock)|Gemfile(\.lock)?|composer\.(json|lock)|[^/]+\.csproj|Dockerfile)$")
+
+
+def worth_checking(repo_dir, files):
+    """O que o dono deve olhar com atenção no commit preparado: o que ele instala ou não consegue ler no diff."""
+    notes = []
+    changed = [f for f in files if DEPENDENCIES.search(f)]
+    if changed:
+        notes.append("mudou o que o projeto instala (" + ", ".join(changed[:5]) + ")")
+    numbers = git(["diff", "--cached", "--numstat", "--no-renames", "--diff-filter=A", "-z"], cwd=repo_dir).stdout
+    binaries = [line.split("\t")[2] for line in numbers.split("\0") if line.startswith("-\t-\t")]
+    if binaries:
+        notes.append("trouxe arquivo binário novo (" + ", ".join(binaries[:5]) + ")")
+    return notes
+
+
+def only_files(patch, paths):
+    """Só as partes do patch que mexem nestes arquivos."""
+    heads = {f"diff --git a/{p} b/{p}" for p in paths}
+    parts = re.split(r"(?m)^(?=diff --git )", patch)
+    return "".join(p for p in parts if _plain_name(p.split("\n", 1)[0].rstrip("\r")) in heads)
+
+
+def _plain_name(head):
+    """O git escreve nomes com acento entre aspas e em octal: "a/a\\303\\247ao.md". Volta ao nome normal."""
+    if '"' not in head:
+        return head
+    raw = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), head.replace('"', ""))
+    return raw.encode("latin-1", errors="replace").decode("utf-8", errors="replace")
 
 
 def check_content(repo_dir, paths):

@@ -78,9 +78,10 @@ def clean_meta(meta):
         return [t for t in (text(v, limit) for v in value) if t] if isinstance(value, (list, tuple)) else []
 
     return {"title": " ".join(text(meta.get("title"), 150).split()), "area": text(meta.get("area"), 200),
+            "benefit": " ".join(text(meta.get("benefit"), 300).split()),
             "summary": text(meta.get("summary"), 6000), "tests": text(meta.get("tests"), 2000),
             "plan": items(meta.get("plan"), 500)[:60], "next_ideas": items(meta.get("next_ideas"), 200)[:5],
-            "files": meta.get("files")}
+            "files": meta.get("files"), "keep_base": items(meta.get("keep_base"), 300)}
 
 
 def title_from_files(files):
