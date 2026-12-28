@@ -20,15 +20,16 @@ import tempfile
 import time
 from pathlib import Path
 
+import dono
 import history
 import pendente
-from github import git, git_network
-from manus import CreditsExhausted, ManusError, file_attachment
+from github import RETRY_S, GitHubDenied, git, git_network
+from manus import CreditsExhausted, ManusError, ManusTransient, credits_used, file_attachment
 from registro import clean, log, when
 from resposta import parse_cycle, quiet
 from settings import ConfigError
-from workspace import (ALWAYS_PROTECTED, apply_patch, build_context, check_syntax, deletes_too_much, run_tests,
-                       stage_changes, write_files)
+from workspace import (ALWAYS_PROTECTED, apply_patch, build_context, check_content, check_syntax, deletes_too_much,
+                       run_tests, stage_changes, write_files)
 
 # A Manus recusa pedidos com mais de ~5.000 tokens de texto. Em português, 13 mil letras ficam abaixo disso;
 # o que não couber vai no anexo, que não conta.
@@ -124,6 +125,7 @@ def prepare_branch(repo_cfg, state, github, workdir, base, dry_run):
     owner = repo.split("/")[0]
     prs = github.api("GET", f"/repos/{repo}/pulls?state=open&head={owner}:{branch}")
     remote_has = git(["rev-parse", "--verify", f"origin/{branch}"], cwd=workdir, check=False).returncode == 0
+    last = None if prs or not remote_has else _last_pr(repo, github, branch)
     if remote_has and prs:
         git(["checkout", "-B", branch, f"origin/{branch}"], cwd=workdir)
         if sync_with_base(workdir, base, branch):
@@ -136,7 +138,7 @@ def prepare_branch(repo_cfg, state, github, workdir, base, dry_run):
             return branch, prs[0]
         branch = renew_branch(repo_cfg, state, prs[0], github, branch)
         remote_has = False
-    elif remote_has and _has_unproposed_commits(repo, github, workdir, branch, base):
+    elif remote_has and _has_unproposed_commits(last, workdir, branch, base):
         # Um ciclo enviou o commit mas o PR não chegou a abrir: continua daqui em vez de apagar o trabalho.
         git(["checkout", "-B", branch, f"origin/{branch}"], cwd=workdir)
         if sync_with_base(workdir, base, branch):
@@ -147,22 +149,26 @@ def prepare_branch(repo_cfg, state, github, workdir, base, dry_run):
         branch = new_branch_name(repo_cfg, state)
         remote_has = False
     # Sem PR aberto: o anterior foi aceito (merge) ou recusado. Recomeça a partir da base.
+    dono.note_refused(state, repo, last)
     git(["checkout", "-B", branch, f"origin/{base}"], cwd=workdir)
     if remote_has and not dry_run:
         push(repo, github, branch, workdir, force=True)
     return branch, None
 
 
-def _has_unproposed_commits(repo, github, workdir, branch, base):
+def _last_pr(repo, github, branch):
+    found = github.api("GET", f"/repos/{repo}/pulls?state=all&head={repo.split('/')[0]}:{branch}"
+                              "&sort=created&direction=desc&per_page=1")
+    return found[0] if found else None
+
+
+def _has_unproposed_commits(last_pr, workdir, branch, base):
     """O branch remoto tem commits fora da base que nenhum PR (nem fechado) chegou a mostrar?"""
     if git(["merge-base", "--is-ancestor", f"origin/{branch}", f"origin/{base}"],
            cwd=workdir, check=False).returncode == 0:
         return False
-    owner = repo.split("/")[0]
-    last = github.api("GET", f"/repos/{repo}/pulls?state=all&head={owner}:{branch}"
-                             "&sort=created&direction=desc&per_page=1")
     tip = git(["rev-parse", f"origin/{branch}"], cwd=workdir).stdout.strip()
-    return not last or (last[0].get("head") or {}).get("sha") != tip
+    return not last_pr or (last_pr.get("head") or {}).get("sha") != tip
 
 
 def sync_with_base(workdir, base, branch):
@@ -216,11 +222,13 @@ def recent_activity(repo, github, workdir, base, branch):
 def failing_checks(repo, github, workdir, branch, base):
     """Nomes das checagens do CI que falham no branch de trabalho e não falham na base."""
     def failing(ref):
-        sha = git(["rev-parse", "-q", "--verify", f"origin/{ref}"], cwd=workdir, check=False).stdout.strip()
-        if not sha:
-            return set()
-        runs = github.api("GET", f"/repos/{repo}/commits/{sha}/check-runs?per_page=100").get("check_runs") or []
-        return {str(r.get("name"))[:80] for r in runs if r.get("conclusion") in ("failure", "timed_out")}
+        # O CI do último commit pode ainda estar rodando: vale o mais recente que já tem resultado.
+        shas = git(["rev-list", "--first-parent", "-6", f"origin/{ref}"], cwd=workdir, check=False).stdout.split()
+        for sha in shas:
+            runs = github.api("GET", f"/repos/{repo}/commits/{sha}/check-runs?per_page=100").get("check_runs") or []
+            if any(r.get("conclusion") for r in runs) and all(r.get("status", "completed") == "completed" for r in runs):
+                return {str(r.get("name"))[:80] for r in runs if r.get("conclusion") in ("failure", "timed_out")}
+        return set()
     try:
         broken = failing(branch)
         return sorted(broken - failing(base)) if broken else []
@@ -284,7 +292,7 @@ def update_pr_list(repo, github, pr, state, rec):
     else:
         body = f"{body}\n\n{block}"
     try:
-        github.api("PATCH", f"/repos/{repo}/pulls/{pr['number']}", {"body": clean(body)})
+        github.edit_pr(repo, pr["number"], body)
     except Exception as e:  # noqa: BLE001
         log("Aviso: não consegui atualizar a descrição do PR:", e)
 
@@ -292,11 +300,13 @@ def update_pr_list(repo, github, pr, state, rec):
 # ---------------------------------------------------------------- Um ciclo
 
 def history_text(state, repo, limit):
+    old = state.get("arquivo", {}).get(repo, []) if limit > 40 else []  # o que já saiu do registro completo
     # Um ciclo que falhou sem título (queda, erro do git) não diz nada útil para a Manus.
     done = [r for r in state.get("runs", []) if r.get("repo") == repo and r.get("cycle") and r.get("title")]
-    if not done:
+    if not done and not old:
         return ""
-    lines = [f"  * ciclo {r['cycle']}: [{r.get('area', '?')}] {r['title']}"
+    lines = [f"  * {line}" for line in old] + [
+             f"  * ciclo {r['cycle']}: [{r.get('area', '?')}] {r['title']}"
              + ("" if r.get("result") == "commit" else f" (NÃO entrou: {str(r.get('result')).split(':')[0][:40]})")
              for r in done[-limit:]]
     ideas = []
@@ -332,7 +342,7 @@ def apply_answer(workdir, meta, patch):
     return "sem patch", "a resposta final não trouxe o arquivo changes.patch nem um bloco ```diff"
 
 
-def build_prompt(repo_cfg, state, cycle, branch, recent, private, broken=()):
+def build_prompt(repo_cfg, state, cycle, branch, recent, private, broken=(), request=None):
     """(pedido, histórico para anexar ou None). O pedido sempre cabe no limite da Manus."""
     repo = repo_cfg["repo"]
     protected = list(repo_cfg.get("protected_paths") or [])
@@ -343,23 +353,24 @@ def build_prompt(repo_cfg, state, cycle, branch, recent, private, broken=()):
         "clone_note": ("- O repositório é PRIVADO: se o clone falhar, use o anexo repo_context.txt, "
                        "recrie os arquivos necessários e gere o patch em relação a ele.") if private else "",
         "test_hint": repo_cfg.get("test_command") or "descubra pelo README/CI",
-        "focus_line": ("- URGENTE: o CI do pull request deste branch está QUEBRADO por ciclos anteriores ("
+        "focus_line": dono.request_text(request) + ("- URGENTE: o CI do pull request deste branch está QUEBRADO por ciclos anteriores ("
                        + ", ".join(broken[:8]) + "). Neste ciclo, descubra a causa e conserte isso, "
                        "mesmo que a área esteja na lista de proibidas.\n" if broken else "")
                       + (f"- Prioridades do dono do projeto: {repo_cfg['focus']}" if repo_cfg.get("focus") else ""),
-        "avoid": avoid_text(state, repo, int(repo_cfg["avoid_last_areas"])),
+        "avoid": dono.refused_text(state, repo) + avoid_text(state, repo, int(repo_cfg["avoid_last_areas"])),
         "protected_note": "- NÃO altere estes caminhos (mudanças neles são descartadas): "
                           + ", ".join([*ALWAYS_PROTECTED, *protected]),
     }
-    prompt = CYCLE_PROMPT.format(**fields, history=history_text(state, repo, 40), recent=recent)
-    if len(prompt) <= MAX_PROMPT_CHARS:
-        return prompt, None
-    # Não coube: a lista completa vai no anexo e o pedido fica com o mais recente, até caber.
     full = history_text(state, repo, 200) + "\n" + recent
+    prompt = CYCLE_PROMPT.format(**fields, history=history_text(state, repo, 40), recent=recent)
+    older = len([r for r in state.get("runs", []) if r.get("repo") == repo and r.get("title")]) > 40
+    if len(prompt) <= MAX_PROMPT_CHARS and not older:
+        return prompt, None
+    # A lista completa vai no anexo e o pedido fica com o mais recente, até caber.
     note = ("- A lista COMPLETA do que já foi feito e do que está em andamento está no anexo ja_feito.md. "
             "Leia antes de escolher.\n")
-    for limit in (20, 10, 5):
-        prompt = CYCLE_PROMPT.format(**fields, history=note + history_text(state, repo, limit), recent="")
+    for limit, activity in ((30, recent), (20, ""), (10, ""), (5, "")):
+        prompt = CYCLE_PROMPT.format(**fields, history=note + history_text(state, repo, limit), recent=activity)
         if len(prompt) <= MAX_PROMPT_CHARS:
             break
     return prompt, full
@@ -368,21 +379,24 @@ def build_prompt(repo_cfg, state, cycle, branch, recent, private, broken=()):
 def start_cycle(repo_cfg, client, github, state, cycle, dry_run):
     """Prepara o branch, cria a tarefa na Manus e a anota no histórico. Devolve False no dry run."""
     repo = repo_cfg["repo"]
-    info = github.api("GET", f"/repos/{repo}")
+    info = github.repo_info(repo)
     base = repo_cfg.get("base_branch") or info.get("default_branch", "main")
     private = info.get("private", True)
     title = f"Agent-N7: {repo.split('/')[-1]}, ciclo {cycle}"
 
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp) / "repo"
-        branch, _ = prepare_branch(repo_cfg, state, github, work, base, dry_run)
+        branch, pr = prepare_branch(repo_cfg, state, github, work, base, dry_run)
         # Antes do envio: o commit novo ainda não tem CI, vale o resultado do que já estava lá.
         broken = failing_checks(repo, github, work, branch, base)
         # O branch precisa existir no GitHub para a Manus clonar o estado atual.
         if not dry_run:
             push(repo, github, branch, work)
+        request = dono.next_request(repo, github, pr, state)
+        if request:
+            log(f"Atendendo ao seu pedido no PR: {request[1][:200]}")
         prompt, done = build_prompt(repo_cfg, state, cycle, branch,
-                                    recent_activity(repo, github, work, base, branch), private, broken)
+                                    recent_activity(repo, github, work, base, branch), private, broken, request)
         attachments = []
         if private:
             ctx = build_context(work, int(repo_cfg["max_context_bytes"]), int(repo_cfg["max_file_bytes"]))
@@ -390,7 +404,8 @@ def start_cycle(repo_cfg, client, github, state, cycle, dry_run):
         if done:
             attachments.append(file_attachment("ja_feito.md", done.encode()))
     if dry_run:
-        log(f"[DRY_RUN] Ciclo {cycle} — prompt:\n{prompt}")
+        extra = f"\n\n[anexo ja_feito.md, {len(done)} letras]" if done else ""
+        log(f"[DRY_RUN] Ciclo {cycle} — prompt ({len(prompt)} letras):\n{prompt}{extra}")
         return False
 
     task_id = pendente.already_created(client, state, title)
@@ -398,7 +413,8 @@ def start_cycle(repo_cfg, client, github, state, cycle, dry_run):
         # Num repositório privado, o conector do GitHub da conta pode ser o único jeito de a Manus clonar.
         task_id = client.create_task(prompt, attachments, title, connectors=private)
     log(f"Ciclo {cycle}/{total_label(int(repo_cfg['cycles_total']))}: tarefa Manus {task_id}")
-    pendente.note(state, client, repo, task_id, base, private, cycle=cycle)
+    pendente.note(state, client, repo, task_id, base, private, cycle=cycle,
+                  **({"pedido": request[0]} if request else {}))
     return True
 
 
@@ -428,6 +444,9 @@ def finish_cycle(repo_cfg, pending, task, github, state):
             wipe = deletes_too_much(work)
             if wipe:
                 raise pendente.Refused("apaga demais", wipe, rec, patch)
+            problems = check_content(work, files)
+            if problems:
+                raise pendente.Refused("conteúdo recusado", "; ".join(problems[:10]), rec, patch)
             problems = check_syntax(work, files)
             if problems:
                 raise pendente.Refused("erro de sintaxe", "; ".join(problems[:10]), rec, patch)
@@ -446,11 +465,14 @@ def finish_cycle(repo_cfg, pending, task, github, state):
 
         pr = ensure_pr(repo_cfg, github, branch, base, pr)
         plan = "\n".join(f"{i}. {s}" for i, s in enumerate(meta["plan"], 1))
+        spent = credits_used(task)
         comment = (f"### Ciclo {cycle}/{total_label(int(repo_cfg['cycles_total']))}: {rec['title']}\n"
+                   + ("**Este ciclo atendeu ao seu pedido.**\n" if pending.get("pedido") else "") +
                    f"**Área:** {rec['area']}\n\n{meta['summary']}\n\n"
                    f"<details><summary>Linha de raciocínio ({len(meta['plan'])} passos)</summary>\n\n{plan}"
                    f"\n</details>\n\n**Testes, segundo a Manus:** {meta['tests'] or 'não informou'}\n\n"
-                   + (f"**Testes no agente:** {note}\n\n" if note else "") + f"_Tarefa Manus `{task_id}`_")
+                   + (f"**Testes no agente:** {note}\n\n" if note else "") + f"_Tarefa Manus `{task_id}`"
+                   + (f", {spent} créditos_" if spent is not None else "_"))
         try:
             github.comment(repo, pr["number"], quiet(comment))
         except Exception as e:  # noqa: BLE001
@@ -473,7 +495,9 @@ def fix_request(state, pending):
 
 # ---------------------------------------------------------------- Laço sem pausa
 
-def record(state, repo_cfg, rec):
+def record(state, repo_cfg, rec, pending=None):
+    if pending and pending.get("pedido"):
+        dono.attended(state, rec["repo"], pending["pedido"], rec["result"] == "commit")
     state.setdefault("cycles", {})[rec["repo"]] = rec["cycle"]
     history.add_run(state, rec)
     log(f"Ciclo {rec['cycle']}/{total_label(int(repo_cfg['cycles_total']))} terminou: {rec['result']}")
@@ -486,11 +510,14 @@ def run_continuous(repo_cfg, clients, github, cfg, state, dry_run, deadline):
     counters = state.setdefault("cycles", {})
     max_now = int(cfg.get("max_cycles_per_run") or 0)
     ki = 0
-    fails_in_row = done_now = 0
+    fails_in_row = done_now = not_started = 0
     while not total or counters.get(repo, 0) < total:
         if ki >= len(clients):
             reason = "a Manus recusou a chave" if all(c.rejected for c in clients) else "sem créditos"
             until = history.pause_until_reset(state, cfg, [c.next_refresh for c in clients], reason)
+            if all(c.rejected for c in clients):
+                history.warn(state, "Manus", "A Manus recusou a sua chave de API. Gere outra em Settings → API e troque "
+                                             "o segredo MANUS_API_KEYS (ou MANUS_API_KEY_1).")
             log(f"Nenhuma chave pode trabalhar ({reason}). Próximas execuções esperam até {when(until)}.")
             break
         if done_now >= max_now > 0:
@@ -506,6 +533,7 @@ def run_continuous(repo_cfg, clients, github, cfg, state, dry_run, deadline):
             log(f"Ciclo {cycle}/{total_label(total)} usando a chave #{ki + 1} de {len(clients)}")
             if not start_cycle(repo_cfg, clients[ki], github, state, cycle, dry_run):
                 break
+            pending = state["pendente"]
             rec = pendente.finish(repo_cfg, clients[ki], github, state, deadline, finish_cycle, fix_request)
             if rec is None:
                 break
@@ -515,14 +543,22 @@ def run_continuous(repo_cfg, clients, github, cfg, state, dry_run, deadline):
             if ki < len(clients):
                 log(f"Trocando para a chave #{ki + 1} de {len(clients)} e refazendo o ciclo {cycle}.")
             continue
-        except ConfigError as e:
-            log(f"Configuração de {repo}: {e}")
+        except (ConfigError, GitHubDenied) as e:
+            history.warn(state, repo, str(e))
+            history.retry_later(state, 60)
             break
-        except ManusError as e:
-            rec = {"repo": repo, "cycle": cycle, "result": f"erro manus: {str(e)[:300]}"}
         except Exception as e:  # noqa: BLE001
-            rec = {"repo": repo, "cycle": cycle, "result": f"erro: {str(e)[:300]}"}
-        record(state, repo_cfg, rec)
+            # Nada foi pago ainda. Não conta como ciclo, para uma queda longa não encher o histórico de falhas.
+            not_started += 1
+            log(f"Não consegui começar o ciclo {cycle}: {e}")
+            if not_started < 3:
+                time.sleep(RETRY_S * 6)
+                continue
+            if isinstance(e, ManusError) and not isinstance(e, ManusTransient):
+                history.warn(state, "Manus", f"A Manus está recusando as tarefas: {str(e)[:300]}")
+            log(f"Alguma coisa está fora do ar. Próxima tentativa {when(history.retry_later(state))}.")
+            break
+        record(state, repo_cfg, rec, pending)
         done_now += 1
         fails_in_row = 0 if rec["result"] == "commit" else fails_in_row + 1
         if fails_in_row >= int(cfg.get("max_failures_in_row", 5)):
