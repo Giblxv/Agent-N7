@@ -1,6 +1,8 @@
 """O ciclo inteiro, de ponta a ponta: o agente de verdade, com Manus e GitHub simulados."""
 import base64
 import json
+import signal
+import subprocess
 import sys
 import time
 import unittest
@@ -213,6 +215,13 @@ class Retomada(Base):
         m.roda()
         self.assertGreaterEqual(m.manus.conta("POST", "/v2/task.stop"), 1, m.saida)
 
+    def test_parada_pelo_agente_nao_e_dita_como_sua(self):
+        m = self.mundo({"second_chance": False})
+        m.manus.entrega(status="waiting", mensagens=[
+            {"type": "assistant_message", "assistant_message": {"content": "posso?"}}, {"type": "user_stop"}])
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "sem patch", m.saida)
+
     def test_tarefa_esperando_resposta_nao_segura_a_execucao(self):
         m = self.mundo()
         m.entrega_patch({"app.py": NOVO}, status="waiting")
@@ -302,14 +311,31 @@ class Tarefa(Base):
         m.publica({"b.py": "b = 1\n"}, "manus/evolucao")
         m.publica({"c.py": "c = 1\n"})  # a main andou: o ciclo começa com um merge, que ainda não tem CI
         m.github.abre_pr("manus/evolucao")
-        m.github.checks = {m.github.sha("manus/evolucao"): [{"name": "testes", "conclusion": "failure"},
+        m.github.checks = {m.github.sha("manus/evolucao"): [{"id": 5, "name": "testes", "conclusion": "failure"},
                                               {"name": "lento", "conclusion": None},
                                               {"name": "antigo", "conclusion": "failure"}],
                            m.github.sha("main"): [{"name": "antigo", "conclusion": "failure"}]}
+        m.github.anotacoes = {"5": [
+            {"path": ".github", "annotation_level": "failure", "message": "Process completed with exit code 1."},
+            {"path": "app.py", "start_line": 3, "annotation_level": "failure", "message": "AssertionError: 1 != 2"},
+            {"path": "app.py", "start_line": 9, "annotation_level": "warning", "message": "só um aviso"}]}
         m.entrega_patch({"app.py": NOVO})
         m.roda()
         texto = self.pedido(m)["message"]["content"][0]["text"]
-        self.assertIn("QUEBRADO por ciclos anteriores (testes)", texto)
+        self.assertIn("O que falhou:\n  * testes\n    - app.py:3: AssertionError: 1 != 2\n", texto)
+        self.assertNotIn("antigo", texto.split("O que falhou")[1].split("\n- ")[0])
+        self.assertNotIn("exit code", texto)
+        self.assertIn("**CI do PR:** ❌ quebrado (testes)", m.painel())
+
+    def test_ci_que_nao_conserta_vira_aviso(self):
+        m = self.mundo({"cycles_total": 0}, max_cycles_per_run=1)
+        for i in range(4):
+            m.manus.creditos = 300
+            self.assertNotIn("continua quebrado", m.painel() if i else "")
+            m.entrega_patch({f"a{i}.py": "a = 1\n"}, "manus/evolucao" if i else "main")
+            m.roda()
+            m.github.checks[m.github.sha("manus/evolucao")] = [{"id": 1, "name": "testes", "conclusion": "failure"}]
+        self.assertIn("continua quebrado (testes) depois de 2 ciclos", m.painel())
 
     def test_foco_e_ciclos_do_run_workflow(self):
         m = self.mundo({"cycles_total": 0, "focus": "de sempre"})
@@ -438,6 +464,61 @@ class Dono(Base):
         self.assertEqual(m.manus.conta("POST", CRIAR), 0)
         self.assertIn('agora diz "pausado": true', m.saida)
 
+    def test_desfazer_um_ciclo_sem_gastar_creditos(self):
+        m = self.com_pr()
+        m.entrega_patch({"b.py": "b = 1\n"}, "manus/evolucao", titulo="Segunda")
+        m.roda()
+        m.manus.creditos = 0  # vale até sem créditos
+        m.github.conversa = [(1, "NONE", "agente: desfazer 2"), (2, "OWNER", "Agente: desfaça o ciclo 1")]
+        m.roda()
+        self.assertNotIn(b"Soma.", m.arquivo("app.py"), m.saida)
+        self.assertEqual(m.arquivo("b.py"), b"b = 1\n")
+        self.assertIn("o ciclo 1 saiu deste PR", m.github.comentarios[-1][1])
+        self.assertEqual(m.manus.conta("POST", CRIAR), 2)
+        self.assertNotIn("Primeira", m.github.prs[0]["body"])
+        self.assertIn("desfeito por você", m.painel())
+        respostas = len(m.github.comentarios)
+        m.roda()
+        self.assertEqual(len(m.github.comentarios), respostas)  # responde uma vez só
+        m.github.conversa += [(3, "OWNER", "agente: desfazer 1"), (4, "OWNER", "agente: desfazer 77")]
+        m.roda()
+        self.assertIn("já tinha saído", m.github.comentarios[-2][1])
+        self.assertIn("Não achei o ciclo 77", m.github.comentarios[-1][1])
+        m.manus.creditos = 300
+        m.entrega_patch({"c.py": "c = 1\n"}, "manus/evolucao")
+        m.roda()
+        self.assertIn("  * Primeira", self.texto(m, 2).split("O DONO RECUSOU")[1])
+        self.assertNotIn("«", self.texto(m, 2))
+
+    def test_desfazer_com_conflito_nao_estraga_o_branch(self):
+        m = self.com_pr()
+        m.entrega_patch({"app.py": NOVO.replace("Soma.", "Soma. Dois números.")}, "manus/evolucao")
+        m.roda()
+        antes = m.github.sha("manus/evolucao")
+        m.manus.creditos = 0
+        m.github.conversa = [(1, "OWNER", "agente: desfazer 1")]
+        m.roda()
+        self.assertIn("Não dá para tirar só o ciclo 1", m.github.comentarios[-1][1], m.saida)
+        self.assertEqual(m.github.sha("manus/evolucao"), antes)
+
+    def test_pedido_vale_mesmo_com_o_pr_ja_fechado(self):
+        m = self.com_pr()
+        m.github.prs[0].update(state="closed", merged_at="2026-01-01T00:00:00Z")
+        m.github.conversa = [(4, "OWNER", "agente: troque a cor")]
+        m.entrega_patch({"b.py": "b = 1\n"})
+        m.roda()
+        self.assertIn("«troque a cor»", self.texto(m, 1))
+
+    def test_titulo_do_pr_conta_os_ciclos_mas_respeita_o_seu(self):
+        m = self.com_pr()
+        m.entrega_patch({"b.py": "b = 1\n"}, "manus/evolucao")
+        m.roda()
+        self.assertEqual(m.github.prs[0]["title"], "[Manus] Evolução contínua do projeto (2 ciclos)")
+        m.github.prs[0]["title"] = "Meu título"
+        m.entrega_patch({"c.py": "c = 1\n"}, "manus/evolucao")
+        m.roda()
+        self.assertEqual(m.github.prs[0]["title"], "Meu título")
+
     def test_tarefa_parada_por_voce_nao_volta(self):
         m = self.mundo()
         m.manus.entrega(mensagens=[{"type": "assistant_message", "assistant_message": {"content": "comecei"}},
@@ -448,6 +529,37 @@ class Dono(Base):
 
 
 class ForaDoAr(Base):
+    def test_chave_trocada_no_meio_nao_perde_o_resultado(self):
+        m = self.mundo()
+        m.entrega_patch({"app.py": NOVO})
+        recusa = (401, {"ok": False, "error": {"code": "unauthenticated", "message": "Invalid API key"}})
+        m.manus.falhas[DETALHE].extend([None, recusa])
+        m.roda()
+        self.assertIn("pendente", m.estado(), m.saida)
+        self.assertIn("Gere outra em Settings", m.painel())
+        m.roda()
+        self.confere_commit(m)
+        self.assertEqual(m.manus.conta("POST", CRIAR), 1)
+        self.assertNotIn("Gere outra", m.painel())
+
+    def test_execucao_cancelada_guarda_a_tarefa_e_o_painel(self):
+        for sinal in (signal.SIGTERM, signal.SIGINT):
+            with self.subTest(sinal):
+                m = self.mundo()
+                m.entrega_patch({"app.py": NOVO}, consultas=10**6)
+                (m.n7 / "config.json").write_text(json.dumps(m.cfg))
+                p = subprocess.Popen([sys.executable, "agent/run.py"], cwd=m.n7, env=m.ambiente(),
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                limite = time.time() + 30
+                while not m.manus.conta("GET", DETALHE) and time.time() < limite:
+                    time.sleep(0.05)
+                p.send_signal(sinal)
+                saida = p.communicate(timeout=30)[0]
+                self.assertNotIn("Traceback", saida)
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn("pendente", m.estado())
+                self.assertIn("andamento na Manus", m.painel())
+
     def test_github_cai_na_entrega_e_o_resultado_espera(self):
         m = self.mundo()
         m.entrega_patch({"app.py": NOVO})
@@ -560,6 +672,44 @@ class ForaDoAr(Base):
 
 
 class Protecao(Base):
+    def test_patch_cortado_no_meio_nao_entra_pela_metade(self):
+        m = self.mundo({"second_chance": False}, {"app.py": "a = 1\n"})
+        inteiro = m.patch({"app.py": "a = 1\n", "novo.py": "".join(f"linha{i} = {i}\n" for i in range(40))})
+        m.entrega_patch({}, patch=b"\n".join(inteiro.split(b"\n")[:25]) + b"\n")
+        m.roda()
+        self.assertIn("chegou cortado no meio", m.saida)
+        self.assertEqual(m.github.prs, [])
+
+    def test_apagar_testes_so_a_pedido_do_dono(self):
+        arquivos = {"app.py": "a = 1\n", "tests/test_app.py": "def test(): pass\n"}
+        m = self.mundo({"second_chance": False, "cycles_total": 0}, arquivos, max_cycles_per_run=1)
+        m.entrega_patch({"app.py": "a = 2\n", "tests/test_app.py": None})
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "apaga testes", m.saida)
+        m.entrega_patch({"app.py": "a = 2\n"})
+        m.roda()
+        m.github.conversa = [(1, "OWNER", "agente: apague os testes velhos")]
+        m.entrega_patch({"tests/test_app.py": None}, "manus/evolucao")
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "commit", m.saida)
+        self.assertEqual(m.arquivo("tests/test_app.py"), b"")
+
+    def test_centenas_de_arquivos_de_uma_vez_sao_recusadas(self):
+        m = self.mundo({"second_chance": False})
+        m.entrega_patch({f"vendor/lib/{i}.js": f"x{i}\n" for i in range(301)})
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "mudança grande demais", m.saida[-2000:])
+        self.assertIn("mexe em 301 arquivos", m.saida)
+
+    def test_restos_de_editor_ficam_fora(self):
+        m = self.mundo()
+        m.entrega_patch({"app.py": NOVO, "app.py.orig": "x\n", "a.rej": "x\n", "debug.log": "x\n",
+                         "tests/dados/exemplo.log": "x\n"})
+        m.roda()
+        self.confere_commit(m)
+        self.assertEqual([m.arquivo(a) for a in ("app.py.orig", "a.rej", "debug.log")], [b""] * 3)
+        self.assertEqual(m.arquivo("tests/dados/exemplo.log"), b"x\n")
+
     def test_caminhos_protegidos_voltam_ao_original(self):
         original = {"README.md": "# x\n", "app.py": "a = 1\n", "docs/versões/ação.md": "original\n",
                     "docs/versões/fica.md": "fica\n", "instalador.iss": "v1\n"}
@@ -590,7 +740,7 @@ class Protecao(Base):
         m = self.mundo(arquivos={f"m{i}.py": "x = 1\n" for i in range(12)})
         m.entrega_patch({f"m{i}.py": None for i in range(8)})
         m.roda()
-        self.assertEqual(m.ultimo()["result"], "apaga demais", m.saida)
+        self.assertEqual(m.ultimo()["result"], "mudança grande demais", m.saida)
         self.assertEqual(m.arquivo("m0.py"), b"x = 1\n")
 
     def test_credencial_arquivo_enorme_e_atalho_sao_barrados(self):
@@ -673,6 +823,21 @@ class Protecao(Base):
 
 
 class Creditos(Base):
+    def test_sem_creditos_na_primeira_conta_passa_para_a_segunda(self):
+        m = self.mundo()
+        m.manus.outras = {"chave-vazia": 5}
+        m.entrega_patch({"app.py": NOVO})
+        m.roda(MANUS_API_KEYS="chave-vazia,chave-de-mentira")
+        self.confere_commit(m)
+
+    def test_com_uma_conta_so_a_segunda_nem_e_consultada(self):
+        m = self.mundo(max_keys=1)
+        m.manus.outras = {"chave-vazia": 5}
+        m.entrega_patch({"app.py": NOVO})
+        m.roda(MANUS_API_KEYS="chave-vazia,chave-de-mentira")
+        self.assertEqual(m.manus.conta("POST", CRIAR), 0)
+        self.assertIn("sem créditos", m.painel())
+
     def test_pausa_ate_a_hora_informada_pela_manus(self):
         m = self.mundo()
         m.manus.creditos = 5

@@ -27,6 +27,24 @@ DIFF_MD = """diff --git a/LEIA.md b/LEIA.md
 """
 
 
+class Patch(unittest.TestCase):
+    def test_reconhece_patch_cortado(self):
+        cabeca = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1,5 +1,6 @@\n"
+        inteiro = cabeca + " a\n b\n+novo\n \n c\n d\n"
+        self.assertFalse(workspace.is_truncated(inteiro))
+        self.assertFalse(workspace.is_truncated(inteiro.replace("\n \n", "\n\n")))  # espaço perdido na cópia
+        self.assertFalse(workspace.is_truncated(DIFF_MD))
+        self.assertTrue(workspace.is_truncated(cabeca + " a\n b\n"))
+        self.assertFalse(workspace.is_truncated("diff --git a/a b/b\nrename from a\nrename to b\n"))
+
+    def test_arquivo_reescrito_mantem_o_fim_de_linha(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "w.txt").write_bytes(b"a\r\nb\r\n")
+            workspace.write_files(d, [{"path": "w.txt", "content": "a\nc\n"}, {"path": "n.txt", "content": "a\n"}])
+            self.assertEqual((Path(d) / "w.txt").read_bytes(), b"a\r\nc\r\n")
+            self.assertEqual((Path(d) / "n.txt").read_bytes(), b"a\n")
+
+
 class Resposta(unittest.TestCase):
     def test_patch_com_bloco_de_codigo_dentro_chega_inteiro(self):
         texto = "Pronto!\n```json\n{\"title\": \"x\"}\n```\n\n```diff\n" + DIFF_MD + "```\nAté mais."

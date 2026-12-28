@@ -108,7 +108,7 @@ Cada ciclo é uma tarefa da Manus:
 
 O agente aplica o patch no branch `manus/evolucao`, faz commit e push, e o próximo ciclo começa **a partir do resultado do anterior**.
 
-Se o CI do PR estiver quebrado, o ciclo seguinte conserta isso antes de qualquer melhoria nova.
+Se o CI do PR estiver quebrado, o ciclo seguinte recebe as mensagens de erro e conserta isso antes de qualquer melhoria nova. Se dois ciclos não resolverem, o painel avisa você.
 
 Todos os ciclos se acumulam em **um único Pull Request**. A descrição dele lista o que já entrou. Cada ciclo vira um commit e um comentário no PR com a área trabalhada, o resumo e os 15 passos. Quando você fizer o merge, o agente começa um branch novo a partir da `main`.
 
@@ -124,7 +124,7 @@ Com `cycles_total` em 0, os ciclos não têm fim. Para parar depois de um númer
 
 **Testes:** por padrão, os testes são rodados pela própria Manus e pelo CI do repositório no PR. O agente confere só a sintaxe dos arquivos mudados, sem executar nada, e diz isso no comentário do PR. Um ciclo com erro de sintaxe é descartado. Usar `test_command` no modo contínuo roda o código gerado no runner do GitHub Actions, que também tem as suas chaves. Só ative se confiar no resultado.
 
-**Fale com o agente pelo PR.** Um comentário seu que comece com `agente:` vira a prioridade do ciclo seguinte. Por exemplo: `agente: deixe o botão de imprimir maior`. Se não der certo em duas tentativas, ele responde ali mesmo dizendo por quê. Para parar tudo pelo celular, comente `agente: pausar`; para voltar, `agente: continuar`. Só valem comentários do dono do repositório. Se você fechar o PR sem fazer o merge, a Manus fica sabendo que aquelas melhorias foram recusadas e não propõe nada parecido.
+**Fale com o agente pelo PR.** Um comentário seu que comece com `agente:` vira a prioridade do ciclo seguinte. Por exemplo: `agente: deixe o botão de imprimir maior`. Se não der certo em duas tentativas, ele responde ali mesmo dizendo por quê. Para parar tudo pelo celular, comente `agente: pausar`; para voltar, `agente: continuar`. Para tirar do PR o que um ciclo fez, comente `agente: desfazer 12`, com o número dele: não gasta créditos. O comentário vale no PR mais recente do agente, mesmo que você já tenha feito o merge. Só valem comentários do dono do repositório. Se você fechar o PR sem fazer o merge, a Manus fica sabendo que aquelas melhorias foram recusadas e não propõe nada parecido.
 
 **Nada pago se perde.** Assim que a tarefa é criada, o agente a anota em `state/history.json` (`pendente`). Quedas de rede da Manus ou do GitHub são tentadas de novo. Se a execução acabar no meio, a próxima busca o resultado da mesma tarefa, mesmo com os créditos zerados. Uma tarefa que passa de `task_timeout_minutes`, ou que para para fazer uma pergunta, é encerrada para não gastar mais, e o agente aproveita o que ela já entregou. Um patch que não entrou no PR fica guardado por 30 dias em **Artifacts**, no fim da página da execução (só para repositórios públicos).
 
@@ -155,6 +155,21 @@ As skills precisam estar importadas na conta de **cada** chave. No site da Manus
 O agente procura as skills pelo nome em cada conta (`skill.list`). Skills que a conta não tem são ignoradas, então nada quebra antes da importação. Se a Manus recusar a tarefa por causa das skills, o agente tenta de novo sem elas. O log de cada ciclo mostra a linha `skills: ...`, e o histórico guarda quais foram usadas.
 
 Para conferir sem gastar créditos, rode o workflow com **diagnostico** marcado: o log diz se o token do GitHub enxerga e pode escrever em cada repositório e quando ele vence, mostra o saldo e a hora da renovação, lista as skills de cada chave e avisa quais das configuradas não foram encontradas.
+
+## O que fazer quando...
+
+| Situação | O que fazer |
+|---|---|
+| ...você não gostou de um ciclo | comente `agente: desfazer 12` no PR, com o número do ciclo |
+| ...quer uma coisa específica | comente `agente: ` e o pedido no PR, ou use **foco** em **Run workflow** |
+| ...quer parar um tempo | comente `agente: pausar` no PR, ou ponha `"pausado": true` no `config.json` |
+| ...o painel diz que o token do GitHub venceu | gere outro com as mesmas permissões e troque o segredo `GH_PAT` |
+| ...o painel diz que a Manus recusou a chave | gere outra na Manus, em Settings → API, e troque o segredo `MANUS_API_KEYS` |
+| ...o painel diz que o CI continua quebrado | desfaça o ciclo que quebrou, ou conserte você mesmo no branch do PR |
+| ...uma melhoria foi recusada e você queria aproveitar | baixe o patch em **Artifacts**, no fim da página da execução |
+| ...nada acontece há horas | abra o [painel](state/PAINEL.md). Se ele não explicar, rode o workflow com **diagnostico** marcado |
+
+O resultado de uma tarefa já paga espera você trocar o token ou a chave: nada se perde.
 
 ## Rodar no seu computador
 
@@ -229,5 +244,5 @@ O histórico de tarefas fica em `state/history.json`. O agente usa esse históri
 - **Segurança:** os testes rodam o código gerado sem chaves, senhas ou tokens no ambiente, e caminhos fora do repositório são ignorados. Mesmo assim, revise todo PR antes do merge.
 - **Quando algo precisa de você** (token do GitHub vencido, chave da Manus recusada, repositório arquivado), o aviso aparece no topo do [painel](state/PAINEL.md) e da página da execução. O agente não gasta créditos enquanto isso.
 - **O que a Manus recebe:** em repositório privado, e no modo de um PR, o código vai em anexo. Arquivos de senha (`.env`, `*.key`, `credentials.json` e parecidos) ficam de fora.
-- **O que é barrado antes do envio:** chave ou senha escrita no código, arquivo com mais de 25 MB, atalho para fora do projeto e mudança que apaga boa parte dos arquivos.
+- **O que é barrado antes do envio:** chave ou senha escrita no código, arquivo com mais de 25 MB, atalho para fora do projeto, patch que chegou cortado, mudança que mexe em mais de 300 arquivos ou apaga boa parte deles, e mudança que apaga testes (a não ser que você tenha pedido).
 - **Uma conta só:** o `max_keys` do `config.json` limita quantas chaves o agente usa, na ordem dos segredos. Hoje é `1`: ele usa só a primeira chave e ignora as outras. A conta grátis tem um teto de 1.500 créditos diários por mês, que zera no dia 1, e a Manus recomenda não manter várias contas.

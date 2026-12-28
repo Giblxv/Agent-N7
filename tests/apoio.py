@@ -98,6 +98,7 @@ class Manus(Servidor):
     def __init__(self):
         super().__init__()
         self.creditos = 300
+        self.outras = {}  # outras contas: chave -> créditos
         self.custo = 50
         self.extra_saldo = {}
         self.tarefas = {}
@@ -132,7 +133,11 @@ class Manus(Servidor):
     def atende(self, metodo, rota, params, corpo, headers):
         if rota.startswith("/arquivo/"):
             return (200, self.arquivos[rota]) if rota in self.arquivos else (404, {})
-        if headers.get("x-manus-api-key") != "chave-de-mentira":
+        chave = headers.get("x-manus-api-key")
+        if chave in self.outras:
+            if rota == "/v2/usage.availableCredits":
+                return 200, {"ok": True, "total_credits": self.outras[chave]}
+        elif chave != "chave-de-mentira":
             return 401, {"ok": False, "error": {"code": "unauthenticated", "message": "Invalid API key"}}
         if rota == "/v2/usage.availableCredits":
             return 200, {"ok": True, "total_credits": self.creditos, **self.extra_saldo}
@@ -192,6 +197,7 @@ class GitHubFalso(Servidor):
         self.vence = None  # validade do token
         self.conversa = []  # comentários de pessoas: (id, autor, texto)
         self.checks = {}  # sha -> lista de check runs
+        self.anotacoes = {}  # id do check run -> lista de anotações
 
     def cabecalhos(self):
         return {"GitHub-Authentication-Token-Expiration": self.vence} if self.vence else {}
@@ -229,6 +235,8 @@ class GitHubFalso(Servidor):
             return 201, {}
         if rota.endswith("/check-runs"):
             return 200, {"check_runs": self.checks.get(rota.split("/")[-2], [])}
+        if rota.endswith("/annotations"):
+            return 200, self.anotacoes.get(rota.split("/")[-2], [])
         return 404, {"message": "Not Found"}
 
     def abre_pr(self, head, title="PR", base="main", body="", draft=True):

@@ -25,7 +25,11 @@ class Painel(Base):
         texto = (m.n7 / "state" / "PAINEL.md").read_text()
         self.assertIn("🟢 Trabalhando", texto)
         self.assertIn("1 de 1 tarefas recentes", texto)
-        self.assertIn("**Custo médio:** 50 créditos", texto)
+        self.assertIn("**Custo médio:** 50 créditos por tarefa. O saldo é de 250, para mais ou menos 5 ciclos.", texto)
+        self.assertRegex(texto, r"\| \d\d/\d\d \| 1 \| 1 \| 50 \|")
+        self.assertIn("| ✅ entrou no PR | +1 −2, 1 min, 50 créditos |", texto)
+        self.assertEqual((m.n7 / ".mensagem").read_text(),
+                         "Histórico: ciclo 1, entrou no PR: Título / com barra ‹b>\n")
         self.assertIn("[Título / com barra ‹b>](https://github.com/dono/projeto/pull/1)", texto)
         self.assertIn("✅ entrou no PR", resumo.read_text())
         # Sem novidade, o painel não muda: o histórico não ganha um commit à toa.
@@ -60,6 +64,47 @@ class Painel(Base):
             ("2026-12-28T10:00:00+00:00", 50), ("2026-12-28T01:00:00", 40),  # 22h do dia 27 em Brasília
             ("2026-12-02T10:00:00", 30), ("2026-11-30T10:00:00", 999), (None, 7))]
         self.assertIn("50 hoje, 120 neste mês", painel._credits(runs, agora))
+
+
+    def test_habilidade_que_nao_existe_na_conta(self):
+        m = self.mundo(skills={"force": ["existe"], "enable": ["sumiu"]})
+        m.manus.skills = [{"id": "s1", "name": "existe"}]
+        m.entrega_patch({"app.py": "x = 1\n"})
+        m.roda()
+        self.assertIn("1 habilidades configuradas não estão na sua conta da Manus: sumiu", m.painel())
+
+    def test_simulacao_e_diagnostico_aparecem_na_pagina_da_execucao(self):
+        m = self.mundo()
+        resumo = m.dir / "resumo.md"
+        m.roda(DRY_RUN="true", GITHUB_STEP_SUMMARY=str(resumo))
+        self.assertIn("Este seria o pedido", resumo.read_text())
+        self.assertIn("ETAPA 3", resumo.read_text())
+        m.roda("diagnose.py", GITHUB_STEP_SUMMARY=str(resumo))
+        self.assertIn("Chave #1: 300 créditos", resumo.read_text())
+        self.assertNotIn("token-de-mentira", resumo.read_text())
+
+
+class Workflow(unittest.TestCase):
+    """As travas de segurança do workflow, para nenhuma mudança futura tirá-las sem querer."""
+
+    def test_travas(self):
+        texto = (RAIZ / ".github/workflows/agent.yml").read_text(encoding="utf-8")
+        self.assertIn("\npermissions: {}", texto)
+        self.assertEqual(texto.count("persist-credentials: false"), texto.count("actions/checkout@"))
+        self.assertEqual(texto.count("ref: main"), texto.count("actions/checkout@"))
+        rodar = texto.split("- name: Rodar agente")[1].split("- name:")[0]
+        self.assertEqual(texto.count("secrets."), rodar.count("secrets."))
+        # Campos do Run workflow só entram por variável de ambiente, nunca dentro de um comando.
+        dentro = False
+        for linha in texto.splitlines():
+            recuo = len(linha) - len(linha.lstrip())
+            if dentro and linha.strip() and recuo <= dentro:
+                dentro = False
+            if recuo == 8 and linha.strip().startswith("run:"):
+                dentro = recuo
+            if dentro:
+                self.assertNotIn("${{ inputs", linha)
+                self.assertNotIn("${{ github.event", linha)
 
 
 class Segredos(unittest.TestCase):
@@ -142,6 +187,11 @@ class SalvarEstado(Base):
         self.assertEqual(codigo, 0, saida)
         self.assertEqual(self.m.arquivo("state/history.json", "main"), b"novo")
         self.assertEqual(self.m.arquivo("config.json", "main"), b"mudado pelo dono")
+
+    def test_commit_diz_o_que_aconteceu(self):
+        (self.pasta / ".mensagem").write_text("Histórico: ciclo 7, entrou no PR: $(id) `x`\n")
+        self.assertEqual(self.salva()[0], 0)
+        self.assertEqual(self.m.commits("main")[0], "Histórico: ciclo 7, entrou no PR: $(id) `x`")
 
     def test_insiste_quando_o_envio_e_recusado(self):
         gancho = self.m.bare / "hooks" / "pre-receive"
