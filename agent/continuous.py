@@ -15,7 +15,10 @@ Os ciclos rodam sem pausa (cycles_total = 0 significa sem limite) até: os créd
 ciclos (ex.: 250) ser atingido, ou o tempo máximo da execução acabar. Na execução
 seguinte (no dia seguinte, com créditos novos) ele continua de onde parou.
 """
+import base64
 import datetime as dt
+import json
+import os
 import tempfile
 import time
 from pathlib import Path
@@ -25,11 +28,11 @@ import history
 import pendente
 from github import RETRY_S, GitHubDenied, git, git_network
 from manus import CreditsExhausted, ManusError, ManusTransient, credits_used, file_attachment
-from registro import clean, log, when
-from resposta import parse_cycle, quiet
+from registro import clean, group, log, when
+from resposta import parse_cycle, quiet, title_from_files
 from settings import ConfigError
-from workspace import (ALWAYS_PROTECTED, apply_patch, build_context, check_content, check_syntax, deletes_too_much,
-                       run_tests, stage_changes, write_files)
+from workspace import (ALWAYS_PROTECTED, apply_patch, build_context, change_size, check_content, check_syntax,
+                       deletes_too_much, only_whitespace, run_tests, stage_changes, write_files)
 
 # A Manus recusa pedidos com mais de ~5.000 tokens de texto. Em português, 13 mil letras ficam abaixo disso;
 # o que não couber vai no anexo, que não conta.
@@ -124,6 +127,8 @@ def prepare_branch(repo_cfg, state, github, workdir, base, dry_run):
     github.clone(repo, workdir, "--depth", "50", "--no-single-branch")
     owner = repo.split("/")[0]
     prs = github.api("GET", f"/repos/{repo}/pulls?state=open&head={owner}:{branch}")
+    if git(["rev-parse", "--verify", f"origin/{base}"], cwd=workdir, check=False).returncode != 0:
+        raise ConfigError(f'o branch "{base}" ("base_branch") não existe em {repo}.')
     remote_has = git(["rev-parse", "--verify", f"origin/{branch}"], cwd=workdir, check=False).returncode == 0
     last = None if prs or not remote_has else _last_pr(repo, github, branch)
     if remote_has and prs:
@@ -429,7 +434,7 @@ def finish_cycle(repo_cfg, pending, task, github, state):
         work = Path(tmp) / "repo"
         branch, pr = prepare_branch(repo_cfg, state, github, work, base, dry_run=False)
         mark = f"Tarefa Manus: {task_id}"
-        note = ""
+        note = size = ""
         if git(["log", "--fixed-strings", f"--grep={mark}", "--format=%H", "-1"], cwd=work).stdout.strip():
             log("O commit deste ciclo já estava no GitHub; falta só o PR.")
         else:
@@ -439,8 +444,10 @@ def finish_cycle(repo_cfg, pending, task, github, state):
             files, dropped = stage_changes(work, repo_cfg.get("protected_paths") or [])
             if dropped:
                 log("Mudanças descartadas (caminhos protegidos ou sobras):", ", ".join(dropped))
-            if not files:
+            if not files or only_whitespace(work):
                 return {**rec, "result": "sem mudanças"}
+            rec["title"] = rec["title"] or title_from_files(files)
+            added, removed = change_size(work)
             wipe = deletes_too_much(work)
             if wipe:
                 raise pendente.Refused("apaga demais", wipe, rec, patch)
@@ -453,10 +460,11 @@ def finish_cycle(repo_cfg, pending, task, github, state):
             ok, output = run_tests(test_cmd, work)
             if ok is False:
                 raise pendente.Refused("testes falharam", output, rec, patch)
+            size = f"**Tamanho:** {len(files)} arquivo(s), {added} linhas novas e {removed} removidas\n\n"
             note = f"✅ passaram (`{test_cmd}`)" if ok else (
                 f"não rodaram, porque não há comando de teste configurado. Conferi só a sintaxe dos {len(files)} "
                 "arquivo(s) mudados; veja o resultado do CI neste PR.")
-            msg = quiet(f"Ciclo {cycle}: {rec['title'] or 'melhoria automática'}\n\n{meta['summary']}\n\n{mark}")
+            msg = quiet(f"Ciclo {cycle}: {rec['title']}\n\n{meta['summary']}\n\n{mark}")
             git(["commit", "-m", clean(msg)], cwd=work)
             # Deixa a pasta igual ao commit: sobras dos testes atrapalhariam um merge na hora do envio.
             git(["reset", "-q", "--hard"], cwd=work)
@@ -469,7 +477,7 @@ def finish_cycle(repo_cfg, pending, task, github, state):
         comment = (f"### Ciclo {cycle}/{total_label(int(repo_cfg['cycles_total']))}: {rec['title']}\n"
                    + ("**Este ciclo atendeu ao seu pedido.**\n" if pending.get("pedido") else "") +
                    f"**Área:** {rec['area']}\n\n{meta['summary']}\n\n"
-                   f"<details><summary>Linha de raciocínio ({len(meta['plan'])} passos)</summary>\n\n{plan}"
+                   f"{size}<details><summary>Linha de raciocínio ({len(meta['plan'])} passos)</summary>\n\n{plan}"
                    f"\n</details>\n\n**Testes, segundo a Manus:** {meta['tests'] or 'não informou'}\n\n"
                    + (f"**Testes no agente:** {note}\n\n" if note else "") + f"_Tarefa Manus `{task_id}`"
                    + (f", {spent} créditos_" if spent is not None else "_"))
@@ -495,12 +503,34 @@ def fix_request(state, pending):
 
 # ---------------------------------------------------------------- Laço sem pausa
 
-def record(state, repo_cfg, rec, pending=None):
-    if pending and pending.get("pedido"):
-        dono.attended(state, rec["repo"], pending["pedido"], rec["result"] == "commit")
+def record(state, repo_cfg, rec, pending, github):
+    if pending.get("pedido") and dono.attended(state, rec["repo"], pending["pedido"], rec["result"] == "commit"):
+        dono.tell_failed(rec["repo"], github, state, rec["result"].split(":")[0])
     state.setdefault("cycles", {})[rec["repo"]] = rec["cycle"]
     history.add_run(state, rec)
+    if rec["result"] == "commit":
+        history.solved(state, "falhas")
     log(f"Ciclo {rec['cycle']}/{total_label(int(repo_cfg['cycles_total']))} terminou: {rec['result']}")
+
+
+def paused_now(repo, github, state):
+    """O dono pediu pausa depois que esta execução começou? Assim ela não segue por horas."""
+    paused = dono.paused(repo, github, state)
+    history.save(state)
+    if paused:
+        log('Pausado pelo seu comentário no PR. Para voltar, comente "agente: continuar".')
+        return True
+    home = os.environ.get("GITHUB_REPOSITORY")  # o repositório do próprio agente, no GitHub Actions
+    if not home:
+        return False
+    try:
+        data = github.api("GET", f"/repos/{home}/contents/config.json")
+        if json.loads(base64.b64decode(data["content"])).get("pausado") is True:
+            log('O config.json agora diz "pausado": true. Parando antes do próximo ciclo.')
+            return True
+    except Exception as e:  # noqa: BLE001
+        log("Aviso: não consegui conferir se o agente foi pausado:", e)
+    return False
 
 
 def run_continuous(repo_cfg, clients, github, cfg, state, dry_run, deadline):
@@ -526,15 +556,18 @@ def run_continuous(repo_cfg, clients, github, cfg, state, dry_run, deadline):
         if time.time() > deadline:
             log("Tempo máximo desta execução atingido. Continua na próxima.")
             break
+        if not dry_run and paused_now(repo, github, state):
+            break
         cycle = counters.get(repo, 0) + 1
         try:
             if not dry_run:
                 clients[ki].check_credits()
-            log(f"Ciclo {cycle}/{total_label(total)} usando a chave #{ki + 1} de {len(clients)}")
-            if not start_cycle(repo_cfg, clients[ki], github, state, cycle, dry_run):
-                break
-            pending = state["pendente"]
-            rec = pendente.finish(repo_cfg, clients[ki], github, state, deadline, finish_cycle, fix_request)
+            with group(f"Ciclo {cycle}/{total_label(total)}"):
+                log(f"Ciclo {cycle}/{total_label(total)} usando a chave #{ki + 1} de {len(clients)}")
+                if not start_cycle(repo_cfg, clients[ki], github, state, cycle, dry_run):
+                    break
+                pending = state["pendente"]
+                rec = pendente.finish(repo_cfg, clients[ki], github, state, deadline, finish_cycle, fix_request)
             if rec is None:
                 break
         except CreditsExhausted as e:
@@ -558,13 +591,15 @@ def run_continuous(repo_cfg, clients, github, cfg, state, dry_run, deadline):
                 history.warn(state, "Manus", f"A Manus está recusando as tarefas: {str(e)[:300]}")
             log(f"Alguma coisa está fora do ar. Próxima tentativa {when(history.retry_later(state))}.")
             break
-        record(state, repo_cfg, rec, pending)
+        record(state, repo_cfg, rec, pending, github)
         done_now += 1
         fails_in_row = 0 if rec["result"] == "commit" else fails_in_row + 1
         if fails_in_row >= int(cfg.get("max_failures_in_row", 5)):
             # Sem pausa longa: a pausa até a renovação só acontece quando TODAS as chaves
             # ficam sem créditos. Aqui a execução só termina e a próxima recomeça em minutos.
             log(f"{fails_in_row} falhas seguidas; encerrando esta execução. A próxima recomeça em seguida.")
+            history.warn(state, "falhas", f"Os últimos {fails_in_row} ciclos de {repo} gastaram créditos e nada entrou. "
+                                          f"O motivo do último: {rec['result'][:200]}. Se continuar, pause o agente.")
             break
     if total and counters.get(repo, 0) >= total:
         log(f"{repo}: meta de {total} ciclos concluída!")

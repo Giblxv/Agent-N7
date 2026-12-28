@@ -1,5 +1,7 @@
 """Linha de log com hora e a lista do que nunca pode aparecer num texto que sai daqui."""
+import contextlib
 import datetime as dt
+import os
 import re
 import sys
 
@@ -32,3 +34,16 @@ def when(moment):
     """Data e hora como o dono lê: "29/12 às 9h" ou "29/12 às 9h30", em Brasília."""
     local = moment.astimezone(BRASILIA)
     return f"{local:%d/%m} às {local.hour}h" + (f"{local:%M}" if local.minute else "")
+
+
+@contextlib.contextmanager
+def group(title):
+    """No GitHub Actions, junta as linhas num bloco que abre com um toque."""
+    actions = bool(os.environ.get("GITHUB_ACTIONS"))
+    if actions:
+        print(f"::group::{clean(title)}", flush=True)
+    try:
+        yield
+    finally:
+        if actions:
+            print("::endgroup::", flush=True)

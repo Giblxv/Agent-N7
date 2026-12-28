@@ -41,9 +41,9 @@ Se preferir, salve o mesmo JSON num arquivo chamado "changes.json" na saída da 
 """
 
 
-def recent_titles(state, repo, n=8):
+def recent_titles(state, repo, n=40):
     titles = [str(r["title"])[:150] for r in state["runs"] if r.get("repo") == repo and r.get("title")]
-    return titles[-n:]
+    return [*state.get("arquivo", {}).get(repo, []), *titles][-n:]
 
 
 def parse_changes(task):
@@ -164,7 +164,7 @@ def today():
     return dt.datetime.now(BRASILIA).date()
 
 
-def record(state, repo_cfg, rec, pending=None):
+def record(state, repo_cfg, rec, pending, github):
     history.add_run(state, rec)
     log(f"{rec['repo']} terminou: {rec['result']}")
 
@@ -214,7 +214,7 @@ def run_queue(repos, clients, github, cfg, state, dry_run, deadline):
                 history.retry_later(state)
             qi += 1
             if rec:
-                record(state, repo_cfg, rec, pending)
+                record(state, repo_cfg, rec, pending, github)
     if not dry_run and qi < len(queue):
         until = history.pause_until_reset(state, cfg, [c.next_refresh for c in clients])
         log(f"Os outros repositórios ficam para {when(until)}.")
