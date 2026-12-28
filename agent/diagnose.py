@@ -3,7 +3,9 @@
 Consulta várias rotas sobre as últimas tarefas já concluídas e mostra no log o formato
 de cada resposta, para descobrir onde ficam a resposta final e os arquivos da Manus.
 """
+import contextlib
 import datetime as dt
+import io
 import json
 import os
 import sys
@@ -14,7 +16,7 @@ import history
 import settings
 from github import GitHub
 from manus import AUTH_HEADER, BASE_URL, ManusClient, ManusError
-from registro import clean, protect, when
+from registro import clean, protect, step_summary, when
 
 
 def raw_get(key, path, header=AUTH_HEADER, base=BASE_URL):
@@ -144,10 +146,14 @@ def main():
     cfg = settings.load_config()
     keys = settings.limit_keys(settings.load_keys(), cfg)  # as mesmas chaves que o agente usa, nenhuma a mais
     protect(*settings.load_keys())
-    github_report(cfg)
-    if keys:
-        credits_report(keys, cfg)
-        skills_report(keys, cfg)
+    report = io.StringIO()
+    with contextlib.redirect_stdout(report):
+        github_report(cfg)
+        if keys:
+            credits_report(keys, cfg)
+            skills_report(keys, cfg)
+    print(report.getvalue())
+    step_summary(f"## Diagnóstico\n\n```text\n{report.getvalue().strip()}\n```")
     tasks = [r["task"] for r in history.load()["runs"] if r.get("task")][-2:]
     if not keys:
         sys.exit("Nenhuma chave da Manus para diagnosticar.")

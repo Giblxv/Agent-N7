@@ -9,6 +9,7 @@ if [ -z "$(git status --porcelain -- state)" ]; then
   echo "Histórico sem mudanças."
   exit 0
 fi
+mensagem="$(head -n 1 .mensagem 2>/dev/null)"
 copia="$(mktemp -d)"
 cp -a state/. "$copia/"
 for tentativa in 1 2 3 4 5 6; do
@@ -21,7 +22,7 @@ for tentativa in 1 2 3 4 5 6; do
       exit 0
     fi
     git -c user.name="agent-n7" -c user.email="agent-n7@users.noreply.github.com" \
-      commit --quiet -m "Atualiza histórico do agente"
+      commit --quiet -m "${mensagem:-Atualiza histórico do agente}"
     if git push --quiet "$url" HEAD:main; then
       echo "Histórico salvo."
       exit 0

@@ -3,11 +3,14 @@ import datetime as dt
 import os
 
 import history
-from registro import BRASILIA, clean, log, when
+from registro import BRASILIA, clean, log, step_summary, when
+from resposta import quiet
 from settings import ROOT
 
 PANEL_PATH = ROOT / "state" / "PAINEL.md"
-RESULTS = {"commit": "✅ entrou no PR", "pr aberto": "✅ PR aberto", "sem mudanças": "➖ sem mudanças"}
+MESSAGE_PATH = ROOT / ".mensagem"  # o commit que salva o histórico usa esta linha
+RESULTS = {"commit": "✅ entrou no PR", "pr aberto": "✅ PR aberto", "sem mudanças": "➖ sem mudanças",
+           "desfeito por você": "↩️ desfeito por você", "parada por você": "⏹️ parada por você"}
 
 
 def _cell(text, limit=90):
@@ -85,19 +88,42 @@ def annotate(text):
         print(f"::error title=Precisa de você::{text}", flush=True)
 
 
+def _details(run):
+    parts = [run.get("linhas"), f"{run['minutos']} min" if run.get("minutos") else "",
+             f"{run['credits']} créditos" if run.get("credits") else ""]
+    return ", ".join(p for p in parts if p)
+
+
+def _week(runs, now):
+    """Uma linha por dia com trabalho nos últimos 7 dias. Vazio se não houve nenhum."""
+    days = {}
+    for r in runs:
+        moment = history.run_time(r)
+        if moment and now - moment < dt.timedelta(days=7):
+            day = days.setdefault(f"{moment.astimezone(BRASILIA):%d/%m}", [0, 0, 0])
+            day[0] += 1
+            day[1] += r.get("result") in history.DONE
+            day[2] += r.get("credits") or 0
+    if not days:
+        return []
+    return ["", "| Dia | Tarefas | Entraram | Créditos |", "|---|---|---|---|",
+            *(f"| {d} | {n} | {ok} | {spent:.0f} |" for d, (n, ok, spent) in reversed(days.items()))]
+
+
 def _table(runs):
-    rows = ["| Quando | Ciclo | O que foi feito | Resultado | Créditos |", "|---|---|---|---|---|"]
+    rows = ["| Quando | Ciclo | O que foi feito | Resultado | Detalhes |", "|---|---|---|---|---|"]
     for r in reversed(runs):
         name = _cell(r.get("title")) or _cell(r.get("repo"))
         if str(r.get("pr") or "").startswith("https://github.com/"):
             name = f"[{name.replace('[', '(').replace(']', ')')}]({r['pr']})"
-        rows.append(f"| {_day(r)} | {r.get('cycle') or ''} | {name} | {_result(r)} | {r.get('credits', '')} |")
+        rows.append(f"| {_day(r)} | {r.get('cycle') or ''} | {name} | {_result(r)} | {_details(r)} |")
     return "\n".join(rows)
 
 
 def render(state, cfg):
     runs = state.get("runs", [])
-    spent_line = _credits(runs, dt.datetime.now(dt.timezone.utc))
+    now = dt.datetime.now(dt.timezone.utc)
+    spent_line = _credits(runs, now)
     lines = ["# Painel do Agente N7", "", situation(state, cfg), *_warnings(state), "",
              *([spent_line, ""] if spent_line else []),
              "_Atualizado pelo próprio agente a cada execução. Horários de Brasília._"]
@@ -110,27 +136,46 @@ def render(state, cfg):
         if total:
             lines.append(f"- **Ciclos desde o começo:** {total}.")
         if spent:
-            lines.append(f"- **Custo médio:** {sum(spent) / len(spent):.0f} créditos por tarefa.")
+            average = sum(spent) / len(spent)
+            balance = state.get("saldo")
+            left = f" O saldo é de {balance}, para mais ou menos {balance / average:.0f} ciclos." \
+                if balance and average and balance >= average else ""
+            lines.append(f"- **Custo médio:** {average:.0f} créditos por tarefa.{left}")
+        broken = (state.get("ci", {}).get(repo) or {}).get("quebrado")
+        if broken:
+            lines.append(f"- **CI do PR:** ❌ quebrado ({_cell(', '.join(broken))}). O próximo ciclo conserta.")
         pr = next((r["pr"] for r in reversed(mine) if r.get("pr")), None)
         if pr:
             waiting = sum(r.get("pr") == pr and r.get("result") == "commit" for r in mine)
             lines.append(f"- **Pull request mais recente:** {pr}" + (f", com {waiting} ciclos" if waiting > 1 else ""))
-        lines += ["", _table(mine[-15:])]
+        lines += [*_week(mine, now), "", _table(mine[-15:])]
+    missing = state.get("skills_faltando")
+    if missing:
+        lines += ["", f"_{len(missing)} habilidades configuradas não estão na sua conta da Manus: "
+                      f"{_cell(', '.join(missing), 600)}. O agente funciona sem elas; o README mostra como importar._"]
     return clean("\n".join(lines) + "\n")
+
+
+def commit_message(state, new, cfg):
+    """Uma linha dizendo o que mudou, para a lista de commits do histórico."""
+    if new:
+        last = new[-1]
+        name = f"ciclo {last['cycle']}" if last.get("cycle") else str(last.get("repo"))
+        more = f" (e mais {len(new) - 1})" if len(new) > 1 else ""
+        return f"Histórico: {name}, {_result(last)[2:].strip()}{more}: {_cell(last.get('title'), 80)}".strip(": ")
+    return f"Histórico: {situation(state, cfg)[2:].strip()}"
 
 
 def publish(state, cfg, started):
     """Grava o painel e, no GitHub Actions, o resumo desta execução. Uma falha aqui não derruba o agente."""
     try:
-        PANEL_PATH.parent.mkdir(exist_ok=True)
+        history.save(state)
         PANEL_PATH.write_text(render(state, cfg), encoding="utf-8")
         for note in (state.get("avisos") or {}).values():
             annotate(note.get("texto") or "")
-        path = os.environ.get("GITHUB_STEP_SUMMARY")
-        if path:
-            new = [r for r in state["runs"] if (history.run_time(r) or started) >= started and r.get("date")]
-            with open(path, "a", encoding="utf-8") as f:
-                f.write(clean("\n".join([f"## {situation(state, cfg)}", *_warnings(state), "", ""])
-                              + (_table(new) if new else "Nenhuma tarefa terminou nesta execução.") + "\n"))
+        new = [r for r in state["runs"] if (history.run_time(r) or started) >= started and r.get("date")]
+        MESSAGE_PATH.write_text(quiet(clean(commit_message(state, new, cfg)))[:200] + "\n", encoding="utf-8")
+        step_summary("\n".join([f"## {situation(state, cfg)}", *_warnings(state), "",
+                                _table(new) if new else "Nenhuma tarefa terminou nesta execução."]))
     except Exception as e:  # noqa: BLE001
         log("Aviso: não consegui gravar o painel:", e)

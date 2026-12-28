@@ -47,3 +47,11 @@ def group(title):
     finally:
         if actions:
             print("::endgroup::", flush=True)
+
+
+def step_summary(text):
+    """Acrescenta um trecho (Markdown) à página da execução, no GitHub Actions."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(clean(text) + "\n")
