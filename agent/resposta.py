@@ -45,7 +45,8 @@ def parse_cycle(task):
             log("Falha ao baixar", name, e)
             continue
         if patch is None:
-            patch = body if body.lstrip().startswith("diff --git") else _find_patch(body)
+            # O pedido manda pôr o total de arquivos e linhas antes do patch.
+            patch = body if re.match(r"\s*(\d+ files? changed.*\s+)?diff --git", body) else _find_patch(body)
         if meta is None and not low.endswith((".patch", ".diff")):
             meta = _find_meta(body)
     for t in reversed(texts):

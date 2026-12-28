@@ -9,8 +9,8 @@ from github import git
 from manus import credits_used, file_attachment
 from registro import clean, log
 from resposta import parse_cycle, quiet
-from workspace import (ALWAYS_PROTECTED, SECRETS, apply_patch, check_syntax, is_protected, is_sensitive, only_files,
-                       run_tests)
+from workspace import (ALWAYS_PROTECTED, CUT, SECRETS, apply_patch, check_syntax, is_protected, is_sensitive,
+                       misses_part, only_files, run_tests)
 
 MAX_FILES = 20  # acima disso resolver sai mais caro do que recomeçar
 AREA = "conflito com a base"
@@ -28,7 +28,7 @@ GitHub "{repo}". O branch {branch} entrou em conflito com o {base}. Sua única t
 
 ENTREGA (obrigatório)
 1) Só dos arquivos em conflito, já resolvidos, a diferença em relação ao {base}:
-   git diff origin/{base} -- <arquivos em conflito> > changes.patch
+   (git diff --shortstat origin/{base} -- <arquivos>; git diff origin/{base} -- <arquivos>) > changes.patch
    Anexe o changes.patch e coloque o patch também num bloco ```diff na resposta final.
 2) Um bloco ```json neste formato:
 {{
@@ -66,6 +66,30 @@ def read_conflict(workdir):
 
 def worth_trying(state, repo, branch, files):
     return 0 < len(files) <= MAX_FILES and state.get("conflitos", {}).get(repo) != branch
+
+
+def already_in_base(workdir, base, branch):
+    """O trabalho do branch já entrou na base por outro caminho (outro PR, squash)? Devolve o commit, como texto, ou None.
+
+    Procura um commit da base em que a maioria dos arquivos mudados no branch já estava igual à versão do branch."""
+    start_point = git(["merge-base", f"origin/{base}", f"origin/{branch}"], cwd=workdir, check=False).stdout.strip()
+    if not start_point:
+        return None
+
+    def differing(ref):
+        out = git(["diff", "--name-only", "--no-renames", "-z", ref, f"origin/{branch}"], cwd=workdir).stdout
+        return set(out.split("\0")) - {""}
+
+    changed = differing(start_point)
+    commits = git(["rev-list", "--first-parent", "-200", f"{start_point}..origin/{base}"], cwd=workdir).stdout.split()
+    best, equal = None, 0
+    for commit in reversed(commits):  # do mais antigo ao mais novo: o primeiro com a maior parte é o que trouxe tudo
+        same = len(changed - differing(commit))
+        if same > equal:
+            best, equal = commit, same
+    if not changed or equal < 0.6 * len(changed):
+        return None
+    return git(["show", "-s", "--format=%h, %s", best], cwd=workdir).stdout.strip()[:120]
 
 
 def start(repo_cfg, client, state, cycle, conflict, base, private):
@@ -154,6 +178,8 @@ def _show(work, ref, path):
 
 def _solved_files(work, base, wanted, patch, meta, rec):
     """{arquivo: conteúdo final, ou None se deve sumir}, aplicando o patch da Manus sobre a base."""
+    if misses_part(patch):
+        raise pendente.Refused("patch não aplicou", CUT, rec, patch)
     patch = only_files(patch, wanted)
     missing = [f for f in wanted if f not in meta["keep_base"] and not only_files(patch, [f])]
     if missing:

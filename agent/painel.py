@@ -155,11 +155,14 @@ def render(state, cfg):
             inside = [r for r in mine if r.get("pr") == pr and r.get("result") == "commit"]
             first = history.run_time(inside[0]) if inside else None
             days = (now - first).days if first else 0
+            known = state.get("prs", {}).get(repo) or {}
+            status = known.get("situacao", "aberto") if known.get("url") == pr else "aberto"
             lines.append(f"- **Pull request mais recente:** {pr}"
                          + (f", com {len(inside)} ciclos" if len(inside) > 1 else "")
-                         + (f", aberto há {days} dias" if days > 1 else "") + "."
+                         + (f", {status}" if status != "aberto" else f", aberto há {days} dias" if days > 1 else "")
+                         + "."
                          + (" Já está grande: quanto mais cresce, mais difícil de revisar e mais fácil de dar conflito. "
-                            "Se ainda não fez o merge, vale fazer." if len(inside) >= 50 else ""))
+                            "Vale revisar e fazer o merge." if len(inside) >= 50 and status == "aberto" else ""))
         queue = state.get("na_fila", {}).get(repo) or {}
         if queue:
             lines.append("- **Seus pedidos na fila:** " + "; ".join(f"«{_cell(t, 100)}»" for t in queue.values()) + ".")

@@ -60,6 +60,19 @@ def _last_pr_number(repo, state):
     return int(number) if number.isdigit() else None
 
 
+def note_pr(repo, github, state):
+    """Guarda se o PR mais recente está aberto, aceito ou fechado, para o painel não pedir um merge já feito."""
+    number = _last_pr_number(repo, state)
+    try:
+        pr = github.api("GET", f"/repos/{repo}/pulls/{number}") if number else None
+    except Exception as e:  # noqa: BLE001
+        log("Aviso: não consegui ver a situação do PR:", e)
+        return
+    if pr:
+        state.setdefault("prs", {})[repo] = {"url": pr.get("html_url"), "situacao": (
+            "aceito" if pr.get("merged_at") else "aberto" if pr.get("state") == "open" else "fechado")}
+
+
 def _pending_messages(repo, github, number, state):
     done = state.get("pedidos", {}).get(repo, {})
     try:

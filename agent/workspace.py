@@ -204,8 +204,16 @@ def too_big(repo_dir):
     return f"apaga {lost} dos {total} arquivos do projeto" if lost >= 5 and lost > total * 0.3 else None
 
 
+CUT = "o patch chegou cortado no meio."
+SHORTSTAT = re.compile(r"(?m)^\s*(\d+) files? changed(?:, (\d+) insertions?\(\+\))?(?:, (\d+) deletions?\(-\))?")
+
+
 def apply_patch(repo_dir, patch):
     """Aplica o patch (texto lido com surrogateescape). Devolve o erro do git ou None."""
+    if re.search(r"(?m)^diff --git .*\r$", patch):
+        patch = patch.replace("\r\n", "\n")  # o arquivo inteiro chegou com finais de linha do Windows
+    if misses_part(patch):
+        return CUT
     pf = Path(repo_dir).with_name("changes.patch")
     errors = []
     fixed = _match_line_endings(repo_dir, patch)
@@ -220,7 +228,24 @@ def apply_patch(repo_dir, patch):
         errors.append(r.stderr.strip())
         git(["reset", "-q", "--hard"], cwd=repo_dir)  # a tentativa com 3way pode deixar conflitos na pasta
         git(["clean", "-fdq"], cwd=repo_dir)
-    return errors[0] if loose else f"o patch chegou cortado no meio. {errors[0]}"
+    return errors[0] if loose else f"{CUT} {errors[0]}"
+
+
+def misses_part(patch):
+    """O patch traz menos arquivos ou linhas do que o total que o pedido manda escrever antes dele?"""
+    start = re.search(r"(?m)^diff --git ", patch)
+    total = SHORTSTAT.search(patch[:start.start()]) if start else None
+    if not total:
+        return False
+    with tempfile.NamedTemporaryFile(suffix=".patch") as f:
+        f.write(patch[start.start():].encode("utf-8", errors="surrogateescape"))
+        f.flush()
+        rows = (git(["apply", "--numstat", f.name], check=False).stdout
+                or git(["apply", "--numstat", "--recount", f.name], check=False).stdout).splitlines()
+    lines = [sum(int(n) for n in column if n.isdigit()) for column in zip(*(r.split("\t")[:2] for r in rows))] or [0, 0]
+    # Sem nenhuma linha lida o patch tem outro defeito, que o git explica melhor.
+    return bool(rows) and (len(rows), *lines) != tuple(int(n or 0) for n in total.groups()) and (
+        len(rows) < int(total.group(1)) or sum(lines) < int(total.group(2) or 0) + int(total.group(3) or 0))
 
 
 def is_truncated(patch):

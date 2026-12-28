@@ -77,8 +77,9 @@ ETAPA 3 — EXECUÇÃO
 {protected_note}
 
 ENTREGA (obrigatório)
-1) Gere o patch a partir da raiz do repositório:  git add -A && git diff --cached > changes.patch
-   e anexe o arquivo "changes.patch" na saída da tarefa.
+1) Gere o patch a partir da raiz do repositório, com este comando exato:
+   git add -A && (git diff --cached --shortstat; git diff --cached) > changes.patch
+   A primeira linha, com o total, serve para conferir se nada se perdeu no envio. Anexe o arquivo "changes.patch".
 2) Responda com um bloco ```json neste formato:
 {{
   "title": "título curto da melhoria deste ciclo",
@@ -111,25 +112,28 @@ def new_branch_name(repo_cfg, state):
     return new
 
 
-def renew_branch(repo_cfg, state, old_pr, github, old_branch, files):
+def renew_branch(repo_cfg, state, old_pr, github, old_branch, files, inside):
     """Escolhe um nome de branch novo e avisa no PR antigo."""
     new = new_branch_name(repo_cfg, state)
+    if inside:
+        reason = f"O trabalho deste PR já está no branch principal (entrou em {quiet(inside)}), então ele pode ser fechado"
+        advice = (f"O PR {old_pr.get('html_url')} pode ser fechado: o trabalho dele já entrou no branch principal, em "
+                  f"\"{inside}\". Os ciclos novos vão para outro PR.")
+    else:
+        listed = f" (arquivos: {', '.join(files[:15])})" if files else ""
+        reason = f"Este branch entrou em conflito com a base e não consegui juntar os dois{listed}"
+        advice = (f"O PR {old_pr.get('html_url')} ficou para trás: conflito com o branch principal"
+                  + (f" em {', '.join(files[:8])}" if files else "") + ". Os ciclos novos vão para outro PR. Resolva o "
+                  "conflito e faça o merge, ou feche o antigo se não precisar dele.")
     try:
         github.comment(repo_cfg["repo"], old_pr["number"], (
-            "Este branch entrou em conflito com a base e não consegui juntar os dois"
-            + (f" (arquivos: {', '.join(files[:15])})" if files else "")
-            + f". Os próximos ciclos continuam no branch `{new}`, a partir da base atual. "
-            "Se tudo daqui já estiver na base, pode fechar este PR.\n\n"
+            f"{reason}. Os próximos ciclos continuam no branch `{new}`, a partir da base atual.\n\n"
             "---\n_Gerado automaticamente pelo Agente N7._"))
     except Exception as e:  # noqa: BLE001
         log(f"Aviso: não consegui comentar no PR #{old_pr.get('number')}: {e}")
     state.setdefault("conflitos", {}).pop(repo_cfg["repo"], None)
     state.setdefault("deixados", {})[repo_cfg["repo"]] = old_pr["number"]
-    history.warn(state, f"conflito de {repo_cfg['repo']}", (
-        f"O PR {old_pr.get('html_url')} ficou para trás: conflito com o branch principal"
-        + (f" em {', '.join(files[:8])}" if files else "")
-        + ". Os ciclos novos vão para outro PR. "
-        "Resolva o conflito e faça o merge, ou feche o antigo se não precisar dele."))
+    history.warn(state, f"conflito de {repo_cfg['repo']}", advice)
     log(f"Branch {old_branch} em conflito com a base; os ciclos seguem em {new}.")
     return new
 
@@ -161,14 +165,15 @@ def prepare_branch(repo_cfg, state, github, workdir, base, dry_run, may_solve=Fa
         conflict = sync_with_base(repo, github, workdir, base, branch)
         if conflict is None:
             return branch, prs[0]
-        if may_solve and conflito.worth_trying(state, repo, branch, conflict):
+        inside = conflito.already_in_base(workdir, base, branch)
+        if may_solve and not inside and conflito.worth_trying(state, repo, branch, conflict):
             raise conflito.Conflict(branch, conflict)
-        # O branch não combina mais com a base e a Manus não conseguiu juntar os dois. Ciclos em cima dele só
-        # aumentariam o conflito: recomeça num branch novo e deixa o PR antigo como está, para o dono decidir.
+        # O trabalho deste branch já entrou na base por outro PR, ou a Manus não conseguiu juntar os dois. Ciclos em
+        # cima dele só aumentariam o conflito: recomeça num branch novo e deixa o PR antigo para o dono decidir.
         if dry_run:
             log(f"[DRY_RUN] {branch} em conflito com a {base}; criaria um branch novo.")
             return branch, prs[0]
-        branch = renew_branch(repo_cfg, state, prs[0], github, branch, list(conflict))
+        branch = renew_branch(repo_cfg, state, prs[0], github, branch, list(conflict), inside)
         remote_has = False
     elif remote_has and _has_unproposed_commits(last, workdir, branch, base):
         # Um ciclo enviou o commit mas o PR não chegou a abrir: continua daqui em vez de apagar o trabalho.
@@ -181,7 +186,15 @@ def prepare_branch(repo_cfg, state, github, workdir, base, dry_run, may_solve=Fa
         branch = new_branch_name(repo_cfg, state)
         remote_has = False
     # Sem PR aberto: o anterior foi aceito (merge) ou recusado. Recomeça a partir da base.
-    dono.note_refused(state, repo, last)
+    fresh = git(["merge-base", "--is-ancestor", f"origin/{branch}", f"origin/{base}"], cwd=workdir, check=False)
+    if last and last.get("state") == "closed" and not last.get("merged_at") and fresh.returncode != 0:
+        # (Se o branch já recomeçou da base, este PR foi avaliado antes.)
+        github.fetch(repo, workdir, [base, branch], "--depth", "500")
+        inside = conflito.already_in_base(workdir, base, branch)
+        if inside:
+            log(f"O PR #{last.get('number')} foi fechado porque o trabalho dele entrou por outro caminho ({inside}).")
+        else:
+            dono.note_refused(state, repo, last)
     git(["checkout", "-B", branch, f"origin/{base}"], cwd=workdir)
     if remote_has and not dry_run:
         push(repo, github, branch, workdir, force=True)
@@ -400,7 +413,7 @@ def update_pr_list(repo, github, pr, state, rec=None):
 
 # ---------------------------------------------------------------- Um ciclo
 
-def history_text(state, repo, limit):
+def history_text(state, repo, limit, with_ideas=True):
     old = state.get("arquivo", {}).get(repo, []) if limit > 40 else []  # o que já saiu do registro completo
     # Um ciclo que falhou sem título (queda, erro do git) não diz nada útil para a Manus.
     done = [r for r in state.get("runs", []) if r.get("repo") == repo and r.get("cycle") and r.get("title")]
@@ -411,7 +424,7 @@ def history_text(state, repo, limit):
              + ("" if r.get("result") == "commit" else f" (NÃO entrou: {str(r.get('result')).split(':')[0][:40]})")
              for r in done[-limit:]]
     ideas = []
-    for r in reversed(done[-5:]):
+    for r in reversed(done[-5:] if with_ideas else []):
         ideas += r.get("next_ideas", [])
     out = "- JÁ FEITO nos ciclos anteriores (NÃO repita, procure algo novo):\n" + "\n".join(lines) + "\n"
     if ideas:
@@ -462,7 +475,8 @@ def build_prompt(repo_cfg, state, cycle, branch, recent, private, broken=None, r
                           + ", ".join([*ALWAYS_PROTECTED, *protected]),
     }
     full = history_text(state, repo, 200) + "\n" + recent
-    prompt = CYCLE_PROMPT.format(**fields, history=history_text(state, repo, 40), recent=recent)
+    ideas = not (chosen or request or broken)  # com um rumo já definido, as sobras dos ciclos antigos só atrapalham
+    prompt = CYCLE_PROMPT.format(**fields, history=history_text(state, repo, 40, ideas), recent=recent)
     older = len([r for r in state.get("runs", []) if r.get("repo") == repo and r.get("title")]) > 40
     if len(prompt) <= MAX_PROMPT_CHARS and not older:
         return prompt, None
@@ -470,7 +484,8 @@ def build_prompt(repo_cfg, state, cycle, branch, recent, private, broken=None, r
     note = ("- A lista COMPLETA do que já foi feito e do que está em andamento está no anexo ja_feito.md. "
             "Leia antes de escolher.\n")
     for limit, activity in ((30, recent), (20, ""), (10, ""), (5, "")):
-        prompt = CYCLE_PROMPT.format(**fields, history=note + history_text(state, repo, limit), recent=activity)
+        prompt = CYCLE_PROMPT.format(**fields, history=note + history_text(state, repo, limit, ideas),
+                                     recent=activity)
         if len(prompt) <= MAX_PROMPT_CHARS:
             break
     return prompt, full
@@ -669,7 +684,7 @@ def fix_request(state, pending):
     return ("A sua entrega deste ciclo ainda NÃO entrou no projeto. Motivo: {result}.\n\n{detail}\n\n"
             "Corrija nesta mesma tarefa, sem começar outra melhoria e gastando o mínimo. "
             f"Atualize o seu clone com a versão mais nova {where}, refaça só o necessário, rode os testes e "
-            "gere o patch de novo a partir da raiz (git add -A && git diff --cached > changes.patch). "
+            "gere o patch de novo a partir da raiz com git add -A && (git diff --cached --shortstat; git diff --cached) > changes.patch. "
             "Entregue no mesmo formato: o bloco ```json, o changes.patch anexado e o patch num bloco ```diff.")
 
 
@@ -693,6 +708,7 @@ def record(state, repo_cfg, rec, pending, github):
 def listen(repo_cfg, github, state):
     """Lê os comentários do dono no PR: responde, desfaz ciclos e anota se é para pausar. Não gasta créditos."""
     repo = repo_cfg["repo"]
+    dono.note_pr(repo, github, state)
     dono.send_late(repo, github, state)
     dono.paused(repo, github, state)
     undo_cycles(repo_cfg, github, state)
