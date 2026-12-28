@@ -1,21 +1,13 @@
 """O clone de trabalho: o que vai dele para a Manus, o que a Manus devolve e os testes."""
-import ast
 import fnmatch
 import json
 import os
 import re
-import shutil
 import signal
 import subprocess
 import tempfile
 import unicodedata
-import warnings
 from pathlib import Path, PurePosixPath
-
-try:
-    import tomllib  # Python 3.11 ou mais novo
-except ImportError:
-    tomllib = None
 
 from github import git
 from registro import log
@@ -284,73 +276,6 @@ def _staged(repo_dir):
     return [p for p in out.split("\0") if p]
 
 
-def check_syntax(repo_dir, paths):
-    """Confere os arquivos do commit SEM executar nada. Devolve os problemas que a mudança criou."""
-    problems = []
-    for path in paths:
-        full = Path(repo_dir) / path
-        if full.is_symlink() or not full.is_file():
-            continue
-        new = full.read_bytes()
-        old = git(["show", f"HEAD:{path}"], cwd=repo_dir, check=False, binary=True)
-        old = old.stdout if old.returncode == 0 else None
-        if _has_conflict(new) and not (old and _has_conflict(old)):
-            problems.append(f"{path}: marcas de conflito")
-        elif old and old.strip() and not new.strip():
-            problems.append(f"{path}: o arquivo ficou vazio")
-        elif path.endswith((".py", ".pyw")):
-            error = _python_error(new, path)
-            if error and (old is None or not _python_error(old, path)):
-                problems.append(error)
-        elif path.endswith(".json") and old is not None and _is_json(old) and not _is_json(new):
-            problems.append(f"{path}: JSON inválido")
-        elif path.endswith(".toml") and old is not None and _is_toml(old) and not _is_toml(new):
-            problems.append(f"{path}: TOML inválido")
-        elif path.endswith((".js", ".mjs", ".cjs", ".html", ".htm", ".sh")):
-            error = _script_error(new, path)
-            if error and (old is None or not _script_error(old, path)):
-                problems.append(f"{path}: {error}")
-    return problems
-
-
-INLINE_SCRIPT = re.compile(rb"(?is)<script(?![^>]*\ssrc\s*=)([^>]*)>(.*?)</script\s*>")
-
-
-def _script_error(data, path):
-    """O erro de sintaxe de um JavaScript (solto ou dentro de uma página) ou de um script de shell, ou None.
-
-    node --check e bash -n só leem, não executam. Sem o programa na máquina, não há conferência."""
-    if path.endswith(".sh"):
-        return _parse_error(["bash", "-n"], [".sh"], data)
-    if path.endswith((".html", ".htm")):
-        blocks = [body for kind, body in INLINE_SCRIPT.findall(data)
-                  if not re.search(rb"(?i)\btype\s*=", kind) or re.search(rb"(?i)javascript|module", kind)]
-    else:
-        blocks = [data]
-    # O mesmo código pode ser script ou módulo: só é erro se não servir como nenhum dos dois.
-    return next(filter(None, (_parse_error(["node", "--check"], [".cjs", ".mjs"], b) for b in blocks)), None)
-
-
-def _parse_error(command, suffixes, data):
-    error = None
-    if not shutil.which(command[0]):
-        return None
-    with tempfile.TemporaryDirectory() as folder:
-        for suffix in suffixes:
-            script = Path(folder) / f"trecho{suffix}"
-            script.write_bytes(data)
-            try:
-                r = subprocess.run([*command, str(script)], capture_output=True, env=_safe_env(), timeout=60, check=False)
-            except (OSError, subprocess.TimeoutExpired):
-                return None
-            if r.returncode == 0:
-                return None
-            lines = r.stderr.decode(errors="replace").replace(str(script), "trecho").splitlines()
-            error = error or next((x for x in lines if "Error" in x), lines[0] if lines else "erro de sintaxe")
-    # JSX não é JavaScript puro, mas é código normal em projetos React.
-    return None if "Unexpected token '<'" in error else error[:300]
-
-
 DEPENDENCIES = re.compile(r"(^|/)(requirements[^/]*\.txt|pyproject\.toml|setup\.(py|cfg)|Pipfile|package(-lock)?\.json|"
                           r"yarn\.lock|pnpm-lock\.yaml|pubspec\.(yaml|lock)|build\.gradle(\.kts)?|pom\.xml|go\.(mod|sum)|"
                           r"Cargo\.(toml|lock)|Gemfile(\.lock)?|composer\.(json|lock)|[^/]+\.csproj|Dockerfile)$")
@@ -427,39 +352,7 @@ def check_content(repo_dir, paths):
     return list(dict.fromkeys(problems))
 
 
-def _has_conflict(data):
-    return bool(re.search(rb"^<<<<<<< ", data, re.M) and re.search(rb"^>>>>>>> ", data, re.M))
-
-
-def _python_error(data, path):
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            ast.parse(data)
-    except (SyntaxError, ValueError) as e:
-        return f"{path}: {getattr(e, 'msg', e)} (linha {getattr(e, 'lineno', '?')})"
-    return None
-
-
-def _is_json(data):
-    try:
-        json.loads(data)
-    except ValueError:
-        return False
-    return True
-
-
-def _is_toml(data):
-    if tomllib is None:
-        return True
-    try:
-        tomllib.loads(data.decode("utf-8"))
-    except ValueError:
-        return False
-    return True
-
-
-def _safe_env():
+def safe_env():
     """O código testado veio da Manus: ele não vê chaves, senhas nem os arquivos de controle do GitHub Actions."""
     secret = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL|(^|_)PAT($|_)", re.I)
     return {k: v for k, v in os.environ.items()
@@ -485,7 +378,7 @@ def run_tests(cmd, cwd, timeout_s=1800):
     # A saída vai para um arquivo: um processo esquecido pelos testes não prende o agente à espera dele.
     with tempfile.TemporaryFile() as out:
         proc = subprocess.Popen(cmd, shell=True, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out,
-                                stderr=subprocess.STDOUT, env=_safe_env(), start_new_session=True)
+                                stderr=subprocess.STDOUT, env=safe_env(), start_new_session=True)
         try:
             code = proc.wait(timeout=timeout_s)
         except subprocess.TimeoutExpired:

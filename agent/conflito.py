@@ -9,7 +9,8 @@ from github import git
 from manus import credits_used, file_attachment
 from registro import clean, log
 from resposta import parse_cycle, quiet
-from workspace import (ALWAYS_PROTECTED, CUT, SECRETS, apply_patch, check_syntax, is_protected, is_sensitive,
+from sintaxe import check_syntax
+from workspace import (ALWAYS_PROTECTED, CUT, SECRETS, apply_patch, is_protected, is_sensitive,
                        misses_part, only_files, run_tests)
 
 MAX_FILES = 20  # acima disso resolver sai mais caro do que recomeçar

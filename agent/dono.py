@@ -132,7 +132,7 @@ def answer(repo, github, state, situation):
         busy = " A tarefa que já está na Manus termina antes." if state.get("pendente") else ""
         tell(repo, github, state, {
             "pausar": f'Pausado.{busy} Para voltar, comente "agente: continuar".',
-            "continuar": f"Voltei. {situation}",
+            "continuar": f"{'Ainda não voltei' if situation.startswith('⏸️') else 'Voltei'}. {situation}",
             "status": f"{situation}\n\n{_latest(state, repo)}",
             None: f"Anotado, vai ser a prioridade do próximo ciclo. {situation}"}[command])
     del seen[:-200]

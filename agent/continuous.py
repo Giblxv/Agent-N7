@@ -34,7 +34,8 @@ from manus import CreditsExhausted, ManusError, ManusTransient, credits_used, fi
 from registro import clean, group, log, step_summary, when
 from resposta import parse_cycle, quiet, title_from_files
 from settings import ConfigError
-from workspace import (ALWAYS_PROTECTED, apply_patch, build_context, change_size, check_content, check_syntax,
+from sintaxe import check_syntax
+from workspace import (ALWAYS_PROTECTED, apply_patch, build_context, change_size, check_content,
                        deletes_tests, only_whitespace, run_tests, stage_changes, too_big, worth_checking,
                        write_files)
 
@@ -721,14 +722,14 @@ def record(state, repo_cfg, rec, pending, github):
     log(f"Ciclo {rec['cycle']}/{total_label(int(repo_cfg['cycles_total']))} terminou: {rec['result']}")
 
 
-def listen(repo_cfg, github, state):
+def listen(repo_cfg, github, state, cfg):
     """Lê os comentários do dono no PR: responde, desfaz ciclos e anota se é para pausar. Não gasta créditos."""
     repo = repo_cfg["repo"]
     dono.note_pr(repo, github, state)
     dono.send_late(repo, github, state)
     dono.paused(repo, github, state)
     undo_cycles(repo_cfg, github, state)
-    dono.answer(repo, github, state, painel.situation(state, {}))
+    dono.answer(repo, github, state, painel.situation(state, cfg))
     history.save(state)
 
 
@@ -774,7 +775,7 @@ def run_continuous(repo_cfg, clients, github, cfg, state, dry_run, deadline):
             log("Tempo máximo desta execução atingido. Continua na próxima.")
             break
         if not dry_run:
-            listen(repo_cfg, github, state)
+            listen(repo_cfg, github, state, cfg)
             if paused_now(state, github):
                 break
         cycle = counters.get(repo, 0) + 1

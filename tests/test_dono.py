@@ -114,6 +114,8 @@ class Workflow(unittest.TestCase):
         self.assertIn("\npermissions: {}", texto)
         self.assertEqual(texto.count("persist-credentials: false"), texto.count("actions/checkout@"))
         self.assertEqual(texto.count("ref: main"), texto.count("actions/checkout@"))
+        # Só uma mudança sua no config.json começa uma execução; gravar o histórico não pode chamar outra.
+        self.assertIn("  push:\n    branches: [main]\n    paths: [config.json]\n", texto)
         rodar = texto.split("- name: Rodar agente")[1].split("- name:")[0]
         self.assertEqual(texto.count("secrets."), rodar.count("secrets."))
         # Campos do Run workflow só entram por variável de ambiente, nunca dentro de um comando.

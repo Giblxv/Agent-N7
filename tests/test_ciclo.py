@@ -464,6 +464,24 @@ class Dono(Base):
         self.assertEqual(m.manus.conta("POST", CRIAR), 0)
         self.assertIn('agora diz "pausado": true', m.saida)
 
+    def test_pausado_no_config_ainda_responde_no_pr_e_mostra_no_painel(self):
+        m = self.com_pr()
+        criadas = m.manus.conta("POST", CRIAR)
+        m.cfg["pausado"] = True
+        m.github.conversa = [(3, "OWNER", "agente: continuar"), (4, "OWNER", "agente: deixe o botão maior")]
+        m.roda(MANUS_API_KEYS="")
+        self.assertEqual(m.manus.conta("POST", CRIAR), criadas, m.saida)
+        self.assertIn("Pausado por você", m.painel())
+        self.assertIn("deixe o botão maior", m.painel())
+        ditos = [texto for _, texto in m.github.comentarios[-2:]]
+        self.assertIn("Ainda não voltei", ditos[0])
+        self.assertIn("troque para `false`", ditos[0])
+        self.assertIn("Anotado", ditos[1])
+        m.cfg["pausado"] = False
+        m.entrega_patch({"b.py": "b = 1\n"}, "manus/evolucao")
+        m.roda()
+        self.assertIn("deixe o botão maior", self.texto(m, 1))
+
     def test_desfazer_um_ciclo_sem_gastar_creditos(self):
         m = self.com_pr()
         m.entrega_patch({"b.py": "b = 1\n"}, "manus/evolucao", titulo="Segunda")

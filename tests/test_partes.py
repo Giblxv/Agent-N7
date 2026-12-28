@@ -13,6 +13,7 @@ import apoio  # põe agent/ no caminho de importação
 import continuous
 import manus
 import resposta
+import sintaxe
 import workspace
 from github import git, git_network
 from registro import clean
@@ -59,7 +60,7 @@ class Scripts(unittest.TestCase):
             git(["-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "--allow-empty", "-m", "x"], cwd=d)
             for nome, texto in depois.items():
                 (Path(d) / nome).write_text(texto)
-            return workspace.check_syntax(d, list(depois))
+            return sintaxe.check_syntax(d, list(depois))
 
     def test_erro_no_javascript_e_visto_sem_executar(self):
         self.assertEqual(self.erros({"a.js": "let x = 1;\n"}, {
@@ -71,6 +72,16 @@ class Scripts(unittest.TestCase):
             "a.js": "let x = {;\n", "p.html": "<p>x</p><script>function f( { </script>", "s.sh": "if true; then\n"})
         self.assertEqual([r.split(":")[0] for r in ruins], ["a.js", "p.html", "s.sh"], ruins)
         self.assertIn("SyntaxError", ruins[0])
+
+    def test_nome_que_ninguem_criou_nem_importou(self):
+        certo = ("import os\nfrom a import b as c\ntry:\n    import json\nexcept ImportError:\n    json = None\n"
+                 "def f(x, *y, **z):\n    global novo\n    novo = [w for w in y if (k := w)]\n    return os, c, json, x, z, k\n"
+                 "class A:\n    v = 1\n    u = v\n    def g(self):\n        return __class__, super().g(), novo, __file__\n"
+                 "for i in range(3):\n    print(i)\nmatch i:\n    case {'a': q}:\n        print(q)\n")
+        self.assertEqual(self.erros({}, {"a.py": certo, "b.py": "from x import *\nprint(veio_do_import)\n"}), [])
+        ruins = self.erros({"velho.py": "print(sumido)\n"}, {
+            "a.py": certo + "def h():\n    return Path('.'), itme\n", "velho.py": "print(sumido)\nprint(1)\n"})
+        self.assertEqual(ruins, ["a.py: usa nomes que não existem no arquivo (Path, itme)"])
 
     def test_defeito_que_ja_existia_nao_e_culpa_do_ciclo(self):
         self.assertEqual(self.erros({"a.js": "let x = {;\n"}, {"a.js": "let x = {;\n// y\n"}), [])
@@ -207,7 +218,7 @@ class Conferencia(unittest.TestCase):
             nome = nome.replace("__", ".")
             (self.dir / nome).write_text(texto)
             nomes.append(nome)
-        return workspace.check_syntax(self.dir, nomes)
+        return sintaxe.check_syntax(self.dir, nomes)
 
     def test_acusa_so_o_que_a_mudanca_estragou(self):
         self.assertEqual(self.confere(bom__py="a = 2\n", ruim__py="b = (\n", solto__json="// y\n{}", dado__json="[]"),
@@ -215,7 +226,7 @@ class Conferencia(unittest.TestCase):
         self.assertEqual(len(self.confere(bom__py="a = (\n", novo__py="def\n", dado__json="{",
                                           t__md="<<<<<<< a\n=======\n>>>>>>> b\n")), 4)
 
-    @unittest.skipIf(workspace.tomllib is None, "Python sem tomllib")
+    @unittest.skipIf(sintaxe.tomllib is None, "Python sem tomllib")
     def test_toml_e_arquivo_vazio(self):
         self.assertEqual(self.confere(p__toml="a = 2\n", cheio__txt="y\n"), [])
         self.assertEqual(len(self.confere(p__toml="a = = 2\n", cheio__txt="")), 2)

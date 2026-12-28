@@ -52,7 +52,7 @@ def work(repos, clients, github, cfg, state, deadline):
     if not DRY_RUN:
         for repo_cfg in repos:
             if repo_cfg.get("mode") == "continuous":
-                continuous.listen(repo_cfg, github, state)  # não depende de créditos nem da pausa
+                continuous.listen(repo_cfg, github, state, cfg)  # não depende de créditos nem da pausa
     if not DRY_RUN and (not pendente.collect(repos, clients, github, state, deadline, modes)
                         or still_paused(state, clients)):
         return
@@ -66,10 +66,24 @@ def work(repos, clients, github, cfg, state, deadline):
         single_pr.run_queue(single, clients, github, cfg, state, DRY_RUN, deadline)
 
 
+def rest(cfg):
+    """Pausado no config.json: não trabalha nem gasta, mas ainda responde ao dono no PR e mostra a pausa no painel."""
+    log('O agente está pausado ("pausado": true no config.json). Nenhum ciclo vai rodar.')
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if not token:
+        return
+    protect(token, *settings.load_keys())
+    state, github = history.load(), GitHub(token)
+    for repo_cfg in settings.repos(cfg):
+        if repo_cfg.get("mode") == "continuous":
+            continuous.listen(repo_cfg, github, state, cfg)
+    painel.publish(state, cfg, dt.datetime.now(dt.timezone.utc))
+
+
 def main():
     cfg = settings.run_overrides(settings.load_config())
     if cfg.get("pausado") and not DRY_RUN:
-        log('O agente está pausado ("pausado": true no config.json). Nada a fazer.')
+        rest(cfg)
         return
     keys = settings.limit_keys(settings.load_keys(), cfg)
     gh_token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")

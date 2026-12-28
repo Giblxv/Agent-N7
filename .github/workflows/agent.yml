@@ -6,6 +6,10 @@ on:
     # acabarem; enquanto não houver créditos, as execuções terminam na hora.
     # (O GitHub pode atrasar execuções agendadas em alguns minutos.)
     - cron: "*/15 * * * *"
+  # Mudou o config.json (tirou a pausa, trocou o foco)? Começa na hora, sem depender do agendamento, que às vezes falha.
+  push:
+    branches: [main]
+    paths: [config.json]
   workflow_dispatch:
     inputs:
       foco:

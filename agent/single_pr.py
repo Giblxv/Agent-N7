@@ -14,7 +14,8 @@ from github import GitHubDenied, git, git_network
 from manus import CreditsExhausted, download, extract_outputs, file_attachment
 from registro import BRASILIA, clean, log, when
 from resposta import quiet
-from workspace import (build_context, check_content, check_syntax, deletes_tests, find_json, run_tests,
+from sintaxe import check_syntax
+from workspace import (build_context, check_content, deletes_tests, find_json, run_tests,
                        stage_changes, too_big, write_files)
 
 PROMPT = """Você é um engenheiro de software sênior revisando o repositório GitHub "{repo}".

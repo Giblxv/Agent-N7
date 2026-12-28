@@ -122,7 +122,7 @@ Com `cycles_total` em 0, os ciclos não têm fim. Para parar depois de um númer
 
 **Limite real:** os 300 créditos grátis por dia dão para poucos ciclos por dia, porque cada ciclo é uma tarefa completa da Manus. Então os ciclos se espalham ao longo dos dias, conforme os créditos renovam. Mais chaves ou um plano pago aceleram o processo.
 
-**Testes:** por padrão, os testes são rodados pela própria Manus e pelo CI do repositório no PR. O agente confere só a sintaxe dos arquivos mudados, sem executar nada, e diz isso no comentário do PR. Um ciclo com erro de sintaxe é descartado. Usar `test_command` no modo contínuo roda o código gerado no runner do GitHub Actions, que também tem as suas chaves. Só ative se confiar no resultado.
+**Testes:** por padrão, os testes são rodados pela própria Manus e pelo CI do repositório no PR. O agente confere, sem executar nada, se os arquivos mudados ainda abrem: Python (inclusive nome que ninguém criou nem importou), JavaScript solto ou dentro de uma página, script de shell, JSON e TOML. Se algo não abre, a Manus corrige uma vez na mesma tarefa; se continuar assim, o ciclo não entra. Usar `test_command` no modo contínuo roda o código gerado no runner do GitHub Actions, que também tem as suas chaves. Só ative se confiar no resultado.
 
 **Fale com o agente pelo PR.** Um comentário seu que comece com `agente:`, na conversa ou numa linha do código, vira a prioridade do ciclo seguinte. Por exemplo: `agente: deixe o botão de imprimir maior`. Se não der certo em duas tentativas, ele responde ali mesmo dizendo por quê. Para parar tudo pelo celular, comente `agente: pausar`; para voltar, `agente: continuar`. Para tirar do PR o que um ciclo fez, comente `agente: desfazer 12`, com o número dele (ou `desfazer 3 e 5`): não gasta créditos. Para saber como está o trabalho, `agente: status`. Ele responde a cada comentário, até sem créditos, em geral em até 15 minutos. O comentário vale no PR mais recente do agente, mesmo que você já tenha feito o merge. Só valem comentários do dono do repositório. Se você fechar o PR sem fazer o merge, a Manus fica sabendo que aquelas melhorias foram recusadas e não propõe nada parecido.
 
@@ -166,7 +166,7 @@ Para conferir sem gastar créditos, rode o workflow com **diagnostico** marcado:
 | ...gostou e quer aceitar tudo | no PR, clique em **Ready for review** e depois em **Merge pull request** |
 | ...quer uma coisa específica | comente `agente: ` e o pedido no PR, ou use **foco** em **Run workflow** |
 | ...quer saber como está o trabalho | comente `agente: status` no PR, ou abra o [painel](state/PAINEL.md) |
-| ...quer parar um tempo | comente `agente: pausar` no PR, ou ponha `"pausado": true` no `config.json` |
+| ...quer parar um tempo | comente `agente: pausar` no PR (volta com `agente: continuar`), ou ponha `"pausado": true` no `config.json` (volta com `false`) |
 | ...o painel diz que o token do GitHub venceu | gere outro com as mesmas permissões e troque o segredo `GH_PAT` |
 | ...o painel diz que a Manus recusou a chave | gere outra na Manus, em Settings → API, e troque o segredo `MANUS_API_KEYS` |
 | ...o painel diz que o CI continua quebrado | desfaça o ciclo que quebrou, ou conserte você mesmo no branch do PR |
@@ -212,6 +212,7 @@ Os testes rodam o agente de verdade contra uma Manus e um GitHub de mentira, na 
 | `github.py` | API, clone e envio. O token do GitHub não sai deste arquivo |
 | `manus.py` | API da Manus |
 | `workspace.py` | o que vai para a Manus, o que volta dela e os testes |
+| `sintaxe.py` | confere se os arquivos mudados ainda abrem |
 | `temas.py` | o rodízio de prioridades e o tipo de cada melhoria |
 | `conflito.py` | conflito entre o branch de trabalho e a `main`, resolvido pela Manus |
 | `dono.py` | seus pedidos em comentários do PR e as melhorias que você recusou |

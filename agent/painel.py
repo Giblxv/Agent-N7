@@ -32,7 +32,7 @@ def _day(run):
 
 def situation(state, cfg):
     if cfg.get("pausado"):
-        return '⏸️ Pausado por você (`"pausado": true` no config.json).'
+        return '⏸️ Pausado por você (`"pausado": true` no config.json). Para voltar, troque para `false`.'
     if state.get("pausado_pelo_dono"):
         return '⏸️ Pausado pelo seu comentário no PR. Para voltar, comente "agente: continuar".'
     if state.get("pendente"):
