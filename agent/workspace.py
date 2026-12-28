@@ -1,10 +1,16 @@
 """O clone de trabalho: o que vai dele para a Manus, o que a Manus devolve e os testes."""
+import ast
 import json
 import os
 import re
+import signal
 import subprocess
+import tempfile
+import unicodedata
+import warnings
 from pathlib import Path
 
+from github import git
 from registro import log
 
 TEXT_EXT = {
@@ -15,6 +21,11 @@ TEXT_EXT = {
 }
 SKIP_DIRS = {".git", "node_modules", "dist", "build", "venv", ".venv", "__pycache__",
              "vendor", ".next", "target", "coverage", ".idea", ".vscode"}
+# Nunca entram num commit do agente, em nenhum repositório. O token do agente nem tem permissão para
+# mudar automações do GitHub: com elas no commit, o envio inteiro seria recusado.
+ALWAYS_PROTECTED = (".github/workflows/",)
+JUNK_DIRS = {"__pycache__", "node_modules", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+JUNK_FILES = {"changes.patch", "repo_context.txt", "ja_feito.md"}  # arquivos da própria conversa com a Manus
 SKIP_FILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "Cargo.lock"}
 
 
@@ -22,7 +33,7 @@ def build_context(repo_dir, max_bytes, max_file_bytes):
     tree, chunks, used = [], [], 0
     for path in sorted(repo_dir.rglob("*")):
         rel = path.relative_to(repo_dir)
-        if any(p in SKIP_DIRS for p in rel.parts) or not path.is_file():
+        if any(p in SKIP_DIRS for p in rel.parts) or path.is_symlink() or not path.is_file():
             continue
         tree.append(str(rel))
         if path.suffix.lower() not in TEXT_EXT or path.name in SKIP_FILES:
@@ -60,30 +71,135 @@ def write_files(repo_dir, files):
     applied = []
     root = Path(repo_dir).resolve()
     for f in files:
-        rel = str(f.get("path", "")).strip().lstrip("/")
-        target = (root / rel).resolve()
-        if not rel or root not in target.parents or ".git" in Path(rel).parts:
-            log("Ignorando caminho inseguro:", rel)
-        elif f.get("action") == "delete":
-            if target.exists():
-                target.unlink()
-                applied.append(f"remove {rel}")
-        elif isinstance(f.get("content"), str):
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(f["content"], encoding="utf-8")
-            applied.append(f"edita {rel}")
+        if not isinstance(f, dict):
+            continue
+        rel = str(f.get("path") or "").strip().lstrip("/")
+        try:
+            target = (root / rel).resolve()
+            if not rel or root not in target.parents or ".git" in Path(rel).parts:
+                log("Ignorando caminho inseguro:", rel)
+            elif f.get("action") == "delete":
+                if target.exists():
+                    target.unlink()
+                    applied.append(f"remove {rel}")
+            elif isinstance(f.get("content"), str):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(f["content"], encoding="utf-8")
+                applied.append(f"edita {rel}")
+        except (OSError, ValueError) as e:
+            log(f"Não consegui gravar {rel}: {e}")
     return applied
 
 
-def run_tests(cmd, cwd):
-    """(passou, fim da saída). O código veio da Manus: roda SEM as chaves no ambiente."""
-    if not cmd:
-        return True, "sem comando de teste configurado"
-    safe_env = {k: v for k, v in os.environ.items()
-                if not k.startswith("MANUS_API_KEY") and k not in ("GH_TOKEN", "GITHUB_TOKEN")}
+def _is_under(path, prefixes):
+    """O caminho é um dos protegidos ou está dentro de um deles? Sem diferenciar maiúsculas nem forma do acento."""
+    def norm(p):
+        return unicodedata.normalize("NFC", p).casefold().strip("/")
+    path = norm(path)
+    return any(path == norm(p) or path.startswith(norm(p) + "/") for p in prefixes if norm(p))
+
+
+def _is_junk(path):
+    parts = path.split("/")
+    return bool(JUNK_DIRS & set(parts)) or path in JUNK_FILES or path.endswith(".pyc")
+
+
+def stage_changes(repo_dir, protected):
+    """Prepara o commit com o que a Manus mudou, menos caminhos protegidos e lixo de ferramentas.
+
+    Devolve (arquivos no commit, caminhos descartados). O que os testes criarem depois disto fica de fora."""
+    git(["add", "-A"], cwd=repo_dir)
+    kept, dropped = [], []
+    for path in _staged(repo_dir):
+        existed = git(["cat-file", "-e", f"HEAD:{path}"], cwd=repo_dir, check=False).returncode == 0
+        if _is_under(path, [*ALWAYS_PROTECTED, *protected]):
+            dropped.append(path)
+        elif not (_is_junk(path) and not existed):
+            kept.append(path)
+            continue
+        if existed:
+            git(["--literal-pathspecs", "checkout", "HEAD", "--", path], cwd=repo_dir)
+        else:
+            git(["--literal-pathspecs", "rm", "-q", "-f", "--cached", "--", path], cwd=repo_dir)
+            (Path(repo_dir) / path).unlink(missing_ok=True)
+    return kept, dropped
+
+
+def _staged(repo_dir):
+    # -z: nomes com acento ou espaço chegam inteiros. --no-renames: um arquivo movido aparece nos dois lugares.
+    out = git(["diff", "--cached", "--name-only", "--no-renames", "-z"], cwd=repo_dir).stdout
+    return [p for p in out.split("\0") if p]
+
+
+def check_syntax(repo_dir, paths):
+    """Confere os arquivos do commit SEM executar nada. Devolve os problemas que a mudança criou."""
+    problems = []
+    for path in paths:
+        full = Path(repo_dir) / path
+        if full.is_symlink() or not full.is_file():
+            continue
+        new = full.read_bytes()
+        old = git(["show", f"HEAD:{path}"], cwd=repo_dir, check=False, binary=True)
+        old = old.stdout if old.returncode == 0 else None
+        if _has_conflict(new) and not (old and _has_conflict(old)):
+            problems.append(f"{path}: marcas de conflito")
+        elif path.endswith((".py", ".pyw")):
+            error = _python_error(new, path)
+            if error and (old is None or not _python_error(old, path)):
+                problems.append(error)
+        elif path.endswith(".json") and old is not None and _is_json(old) and not _is_json(new):
+            problems.append(f"{path}: JSON inválido")
+    return problems
+
+
+def _has_conflict(data):
+    return bool(re.search(rb"^<<<<<<< ", data, re.M) and re.search(rb"^>>>>>>> ", data, re.M))
+
+
+def _python_error(data, path):
     try:
-        t = subprocess.run(cmd, shell=True, cwd=cwd, text=True, capture_output=True,
-                           env=safe_env, timeout=1800)
-    except subprocess.TimeoutExpired:
-        return False, "testes passaram do tempo limite (30 min)"
-    return t.returncode == 0, (t.stdout + t.stderr)[-3000:]
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            ast.parse(data)
+    except (SyntaxError, ValueError) as e:
+        return f"{path}: {getattr(e, 'msg', e)} (linha {getattr(e, 'lineno', '?')})"
+    return None
+
+
+def _is_json(data):
+    try:
+        json.loads(data)
+    except ValueError:
+        return False
+    return True
+
+
+def _safe_env():
+    """O código testado veio da Manus: ele não vê chaves, senhas nem os arquivos de controle do GitHub Actions."""
+    secret = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL|(^|_)PAT($|_)", re.I)
+    return {k: v for k, v in os.environ.items()
+            if not secret.search(k) and not k.startswith(("MANUS_", "GH_", "GITHUB_", "ACTIONS_", "RUNNER_"))}
+
+
+def run_tests(cmd, cwd, timeout_s=1800):
+    """(passou, fim da saída). passou é None quando não há comando de teste."""
+    if not cmd:
+        return None, "sem comando de teste configurado"
+    # A saída vai para um arquivo: um processo esquecido pelos testes não prende o agente à espera dele.
+    with tempfile.TemporaryFile() as out:
+        proc = subprocess.Popen(cmd, shell=True, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=subprocess.STDOUT, env=_safe_env(), start_new_session=True)
+        try:
+            code = proc.wait(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            code = None
+        finally:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)  # encerra tudo o que os testes deixaram rodando
+            except OSError:
+                pass
+            proc.wait()
+        if code is None:
+            return False, f"testes passaram do tempo limite ({timeout_s // 60} min)"
+        out.seek(max(0, out.seek(0, 2) - 3000))
+        return code == 0, out.read().decode(errors="replace")

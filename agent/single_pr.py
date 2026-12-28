@@ -7,10 +7,10 @@ import tempfile
 from pathlib import Path
 
 import history
-from github import git
+from github import git, git_network
 from manus import CreditsExhausted, ManusError, download, extract_outputs, file_attachment
 from registro import log
-from workspace import build_context, find_json, run_tests, write_files
+from workspace import build_context, check_syntax, find_json, run_tests, stage_changes, write_files
 
 PROMPT = """Você é um engenheiro de software sênior revisando o repositório GitHub "{repo}".
 O arquivo anexo "repo_context.txt" contém a árvore de arquivos e o código-fonte.
@@ -81,16 +81,25 @@ def improve(repo_cfg, client, github, cfg, state, dry_run):
             return None
 
         task_id = client.create_task(
-            prompt, [file_attachment("repo_context.txt", context.encode("utf-8"))])
+            prompt, [file_attachment("repo_context.txt", context.encode("utf-8"))],
+            title=f"Agent-N7: {repo.split('/')[-1]}, {dt.datetime.now(dt.timezone.utc):%d/%m %H:%M}")
         log(f"Tarefa Manus criada: {task_id} para {repo}")
         changes = parse_changes(client.wait(task_id, timeout_s=int(repo_cfg["task_timeout_minutes"]) * 60))
 
         branch = f"manus/{dt.date.today():%Y%m%d}-{task_id[:8]}"
         git(["checkout", "-b", branch], cwd=repo_dir)
         applied = write_files(repo_dir, changes["files"][:max_files])
-        if not git(["status", "--porcelain"], cwd=repo_dir).stdout.strip():
+        files, dropped = stage_changes(repo_dir, repo_cfg.get("protected_paths") or [])
+        if dropped:
+            log("Mudanças descartadas (caminhos protegidos ou sobras):", ", ".join(dropped))
+            applied = [a for a in applied if a.split(" ", 1)[1] not in dropped]
+        if not files:
             log("A Manus não produziu nenhuma mudança.")
             return {"repo": repo, "task": task_id, "result": "sem mudanças"}
+        problems = check_syntax(repo_dir, files)
+        if problems:
+            log("A mudança tem erro de sintaxe; PR não será aberto:", "; ".join(problems[:10]))
+            return {"repo": repo, "task": task_id, "result": "erro de sintaxe"}
 
         test_note = ""
         if repo_cfg.get("test_command"):
@@ -103,9 +112,10 @@ def improve(repo_cfg, client, github, cfg, state, dry_run):
                     return {"repo": repo, "task": task_id, "result": "testes falharam"}
 
         title = (changes.get("title") or "Melhorias automáticas").strip()[:120]
-        git(["add", "-A"], cwd=repo_dir)
         git(["commit", "-m", f"{title}\n\nGerado pelo Agente N7 com Manus (tarefa {task_id})"], cwd=repo_dir)
-        git(["push", "--quiet", github.push_url(repo), f"{branch}:{branch}"], cwd=repo_dir)
+        r = git_network(["push", "--quiet", github.push_url(repo), f"{branch}:{branch}"], cwd=repo_dir)
+        if r.returncode != 0:
+            raise RuntimeError("git push falhou: " + r.stderr[:400])
 
         body = (f"{changes.get('summary', '')}\n\n**Arquivos:**\n" +
                 "\n".join(f"- {a}" for a in applied) + test_note +
