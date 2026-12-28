@@ -1,5 +1,6 @@
 """Cliente mínimo da API da Manus (somente biblioteca padrão)."""
 import base64
+import http.client
 import json
 import os
 import re
@@ -10,20 +11,54 @@ import urllib.request
 
 BASE_URL = os.environ.get("MANUS_BASE_URL", "https://api.manus.ai").rstrip("/")
 AUTH_HEADER = os.environ.get("MANUS_AUTH_HEADER", "x-manus-api-key")
+POLL_S = float(os.environ.get("MANUS_POLL_SECONDS", 20))
+RETRY_S = float(os.environ.get("AGENT_RETRY_SECONDS", 5))
 CREDIT_WORDS = ("credit", "quota", "insufficient", "limit exceeded", "balance")
+# Erros em que palavras como "limit" ou "credit" não querem dizer que o saldo acabou.
+NOT_CREDIT_CODES = ("rate_limited", "invalid_argument", "not_found", "internal", "unauthenticated")
 
 
 class ManusError(Exception):
     pass
 
 
+class ManusTransient(ManusError):
+    """Falha passageira (rede, servidor fora do ar ou pedidos demais por minuto): vale tentar de novo."""
+
+
 class CreditsExhausted(ManusError):
     """A chave não tem mais créditos (ou atingiu o limite) hoje."""
 
 
-def _looks_like_no_credits(status, body):
-    text = (body or "").lower()
-    return status in (402, 429) or any(w in text for w in CREDIT_WORDS)
+class KeyRejected(CreditsExhausted):
+    """A chave é inválida ou não tem permissão: passa para a próxima, como quando faltam créditos."""
+
+
+class TaskPending(ManusError):
+    """O tempo da execução acabou com a tarefa ainda rodando na Manus: a próxima execução busca o resultado."""
+
+
+def _looks_like_no_credits(text):
+    text = (text or "").lower()
+    return "rate limit" not in text and any(w in text for w in CREDIT_WORDS)
+
+
+def _error(status, path, body):
+    """A exceção certa para uma resposta de erro. status 0: HTTP 200 com "ok": false."""
+    try:
+        err = json.loads(body).get("error")
+    except (ValueError, AttributeError):
+        err = None
+    err = err if isinstance(err, dict) else {}
+    code = str(err.get("code") or "")
+    msg = f"HTTP {status} em {path}: {body[:300]}" if status else f"Erro em {path}: {body[:300]}"
+    if status == 402 or (code not in NOT_CREDIT_CODES and status < 500 and _looks_like_no_credits(body)):
+        return CreditsExhausted(msg)
+    if status == 429 or status >= 500 or code in ("rate_limited", "internal", "unavailable"):
+        return ManusTransient(msg)
+    if status in (401, 403) or code in ("unauthenticated", "permission_denied"):
+        return KeyRejected(msg)
+    return ManusError(msg)
 
 
 class ManusClient:
@@ -43,6 +78,7 @@ class ManusClient:
         self.enable_names = enable_skills
         self._skills = None  # cache de skill.list
         self.skills_used = []  # nomes das skills mandadas na última tarefa
+        self.next_refresh = 0  # quando os créditos renovam (segundos desde 1970), se a Manus informou
 
     def _request(self, method, path, payload=None, params=None):
         url = BASE_URL + path
@@ -52,20 +88,27 @@ class ManusClient:
         headers = {AUTH_HEADER: self.api_key, "Accept": "application/json"}
         if data is not None:
             headers["Content-Type"] = "application/json"
-        req = urllib.request.Request(url, data=data, method=method, headers=headers)
+        attempts = 4 if method == "GET" else 1  # só a leitura pode ser repetida sem risco
+        for attempt in range(1, attempts + 1):
+            req = urllib.request.Request(url, data=data, method=method, headers=headers)
+            try:
+                return self._send(req, path)
+            except ManusTransient:
+                if attempt == attempts:
+                    raise
+                time.sleep(RETRY_S * 2 ** (attempt - 1))
+
+    @staticmethod
+    def _send(req, path):
         try:
             with urllib.request.urlopen(req, timeout=120) as resp:
                 res = json.loads(resp.read().decode() or "{}")
         except urllib.error.HTTPError as e:
-            body = e.read().decode(errors="replace")
-            if _looks_like_no_credits(e.code, body):
-                raise CreditsExhausted(f"HTTP {e.code}: {body[:300]}")
-            raise ManusError(f"HTTP {e.code} em {path}: {body[:500]}")
+            raise _error(e.code, path, e.read().decode(errors="replace"))
+        except (OSError, http.client.HTTPException, ValueError) as e:
+            raise ManusTransient(f"sem resposta em {path}: {e or type(e).__name__}")
         if isinstance(res, dict) and res.get("ok") is False:
-            body = json.dumps(res.get("error") or res)
-            if _looks_like_no_credits(0, body):
-                raise CreditsExhausted(body[:300])
-            raise ManusError(f"Erro em {path}: {body[:500]}")
+            raise _error(0, path, json.dumps(res))
         return res
 
     def available_credits(self):
@@ -76,6 +119,10 @@ class ManusClient:
             return 0
         except ManusError:
             return None
+        try:
+            self.next_refresh = int(res.get("next_refresh_time") or 0)
+        except (TypeError, ValueError):
+            self.next_refresh = 0
         total = res.get("total_credits")
         return total if isinstance(total, int) else None
 
@@ -135,39 +182,65 @@ class ManusClient:
                     used.append(hit[1])
         return force, enable, used
 
-    def create_task(self, prompt, attachments=None):
+    def create_task(self, prompt, attachments=None, title=None):
+        """Cria a tarefa e devolve o ID. CreditsExhausted = tente outra chave; ManusError = o ciclo falhou."""
         content = [{"type": "text", "text": prompt}] + list(attachments or [])
         force, enable, self.skills_used = self.resolve_skills(self._account_skills())
         skills = {k: v for k, v in (("force_skills", force), ("enable_skills", enable)) if v}
         try:
-            res = self._create(content, skills)
-        except CreditsExhausted:
+            res = self._create(content, skills, title)
+        except (CreditsExhausted, ManusTransient):
             raise
         except ManusError as e:
-            # Chave inválida, bloqueada ou com limite: nada foi gasto, tenta a próxima chave.
+            # Se a Manus recusar as skills, tenta de novo sem elas.
             if not skills:
-                raise CreditsExhausted(f"chave recusada ao criar tarefa: {e}")
-            # Se a Manus recusar as skills, tenta de novo sem elas antes de trocar de chave.
+                raise
             print(f"[skills] tarefa recusada com skills ({e}); tentando sem skills", flush=True)
             self.skills_used = []
-            try:
-                res = self._create(content, {})
-            except CreditsExhausted:
-                raise
-            except ManusError as e2:
-                raise CreditsExhausted(f"chave recusada ao criar tarefa: {e2}")
+            res = self._create(content, {}, title)
         task_id = res.get("task_id")
         if not task_id:
             raise ManusError(f"Resposta inesperada ao criar tarefa: {res}")
         return task_id
 
-    def _create(self, content, skills):
-        return self._request("POST", "/v2/task.create", {
+    def _create(self, content, skills, title):
+        payload = {
             "message": {"content": content, **skills},
             "agent_profile": self.agent_profile,
             "interactive_mode": False,
             "hide_in_task_list": False,
-        })
+        }
+        if title:
+            payload["title"] = title
+        started = time.time()
+        for attempt in range(1, 5):
+            try:
+                return self._request("POST", "/v2/task.create", payload)
+            except ManusTransient as e:
+                if attempt == 4:
+                    raise
+                time.sleep(RETRY_S * 2 ** (attempt - 1))
+                # Sem resposta, a tarefa pode ter sido criada mesmo assim: procura antes de criar (e pagar) outra.
+                if not e.args[0].startswith("HTTP 429"):
+                    if not title:
+                        raise
+                    found = self._find_recent(title, started)
+                    if found:
+                        print(f"[manus] a tarefa {found} já tinha sido criada; seguindo com ela", flush=True)
+                        return {"task_id": found}
+
+    def _find_recent(self, title, since):
+        """ID da tarefa com este título criada desde `since` (com folga para relógios diferentes), ou None."""
+        tasks = self._request("GET", "/v2/task.list", params={"limit": 20}).get("data") or []
+        return next((t.get("id") for t in tasks if isinstance(t, dict) and t.get("title") == title
+                     and int(t.get("created_at") or 0) >= since - 120), None)
+
+    def stop_task(self, task_id):
+        """Para a tarefa, para ela não seguir gastando créditos. Uma falha aqui não atrapalha o ciclo."""
+        try:
+            self._request("POST", "/v2/task.stop", {"task_id": task_id})
+        except ManusError as e:
+            print(f"[manus] não consegui parar a tarefa {task_id}: {e}", flush=True)
 
     def get_task(self, task_id):
         return self._request("GET", "/v2/task.detail", params={"task_id": task_id}).get("task") or {}
@@ -185,38 +258,61 @@ class ManusClient:
                 break
         return messages
 
-    def wait(self, task_id, timeout_s=3600, poll_s=20):
-        """Espera a tarefa terminar e devolve o detalhe com as mensagens em "messages"."""
+    def wait(self, task_id, timeout_s=3600, run_until=None):
+        """Espera a tarefa terminar e devolve o detalhe com as mensagens em "messages".
+
+        A tarefa já está paga: falha passageira na consulta nunca a cancela. Depois de timeout_s (contado
+        da criação) ou se a Manus ficar esperando uma resposta, a tarefa é parada e vale o que ela já
+        entregou. Se a execução tiver de acabar antes (run_until), levanta TaskPending."""
         start = time.time()
-        stopped_at = None
-        while time.time() - start < timeout_s:
+        created = start
+        stopped_at = waiting_since = last_error = None
+        while True:
+            now = time.time()
+            if run_until and now >= run_until:
+                raise TaskPending(f"a tarefa {task_id} continua rodando na Manus")
             try:
                 task = self.get_task(task_id)
-            except ManusError as e:
-                # Logo depois de criada, a tarefa às vezes ainda não aparece (404). Espera e tenta de novo.
-                if "404" in str(e) and time.time() - start < 300:
-                    time.sleep(poll_s)
-                    continue
-                raise
-            status = (task.get("status") or "").lower()
-            if status == "stopped":
-                # Com trabalhos em segundo plano, a tarefa pode voltar a rodar: espera até 10 min.
-                stopped_at = stopped_at or time.time()
-                if not task.get("has_running_background_jobs") or time.time() - stopped_at > 600:
+                created = task.get("created_at") or created
+                status = (task.get("status") or "").lower()
+                waiting_since = (waiting_since or now) if status == "waiting" else None
+                stopped_at = (stopped_at or now) if status == "stopped" else None
+                if status == "stopped":
+                    # Com trabalhos em segundo plano, a tarefa pode voltar a rodar: espera até 10 min.
+                    if not task.get("has_running_background_jobs") or now - stopped_at > 600:
+                        task["messages"] = self.list_messages(task_id)
+                        return task
+                elif status in ("error", "deleted"):
+                    task["messages"] = self.list_messages(task_id)
+                    errors = [(m.get("error_message") or {}).get("content", "") for m in task["messages"]
+                              if m.get("type") == "error_message"]
+                    err = " | ".join(e for e in errors if e)[:500]
+                    if _looks_like_no_credits(err):
+                        raise CreditsExhausted(f"Tarefa {task_id} parou por créditos: {err}")
+                    raise ManusError(f"Tarefa {task_id} terminou com status {status}: {err}")
+                late = now - created > timeout_s
+                if late or (waiting_since and now - waiting_since > 6 * POLL_S):
+                    print(f"[manus] parando a tarefa {task_id}: "
+                          + ("passou do tempo" if late else "ela ficou esperando uma resposta"), flush=True)
+                    self.stop_task(task_id)
                     task["messages"] = self.list_messages(task_id)
                     return task
-            elif status in ("error", "deleted"):
-                task["messages"] = self.list_messages(task_id)
-                errors = [m.get("error_message", {}).get("content", "") for m in task["messages"]
-                          if m.get("type") == "error_message"]
-                err = " | ".join(e for e in errors if e)[:500]
-                if _looks_like_no_credits(0, err):
-                    raise CreditsExhausted(f"Tarefa {task_id} parou por créditos: {err}")
-                raise ManusError(f"Tarefa {task_id} terminou com status {status}: {err}")
-            else:
-                stopped_at = None
-            time.sleep(poll_s)
-        raise ManusError(f"Tempo esgotado esperando a tarefa {task_id}")
+                last_error = None
+            except ManusTransient as e:
+                if last_error is None:
+                    print(f"[manus] consulta falhou, a tarefa segue rodando; tentando de novo ({e})", flush=True)
+                last_error = e
+                if now - created > timeout_s + 1800:
+                    raise ManusError(f"Tempo esgotado esperando a tarefa {task_id}: {e}")
+            except KeyRejected as e:
+                raise ManusError(str(e))  # não é falta de créditos: refazer com outra chave pagaria de novo
+            except CreditsExhausted:
+                raise
+            except ManusError as e:
+                # Logo depois de criada, a tarefa às vezes ainda não aparece (404). Espera e tenta de novo.
+                if "HTTP 404" not in str(e) or time.time() - start > 300:
+                    raise
+            time.sleep(POLL_S)
 
 
 def _norm(name):
@@ -262,6 +358,14 @@ def describe(task):
     return json.dumps(shape(task), ensure_ascii=False)[:3000]
 
 
-def download(url):
-    with urllib.request.urlopen(url, timeout=120) as resp:
-        return resp.read()
+def download(url, attempts=4):
+    """Baixa um arquivo entregue pela Manus, tentando de novo em falha passageira."""
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as resp:
+                return resp.read()
+        except (OSError, http.client.HTTPException) as e:
+            status = getattr(e, "code", 500)
+            if attempt == attempts or (status < 500 and status != 429):
+                raise
+            time.sleep(RETRY_S * 2 ** (attempt - 1))
