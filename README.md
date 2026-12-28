@@ -42,17 +42,41 @@ Edite o `config.json`:
 }
 ```
 
-| Campo | O que faz |
-|---|---|
-| `repos` | lista de `dono/repositorio`, como texto simples ou objeto com opções |
-| `focus` | o que pedir à Manus naquele repositório (sem isso, usa `default_focus`) |
-| `test_command` | comando de teste. Se falhar, o PR não é aberto (`skip_pr_if_tests_fail`) |
-| `base_branch` | branch de destino do PR (padrão: branch principal) |
-| `tasks_per_key_per_day` | limite de tarefas por chave por dia. O agente para antes, quando os 300 créditos acabam ou quando todos os repositórios já foram trabalhados |
-| `max_files_per_task` | limite de arquivos alterados por PR |
-| `max_context_bytes` | quanto código é enviado à Manus (mais código gasta mais créditos) |
-| `draft_prs` | abre os PRs como rascunho |
-| `second_chance` | quando a entrega não serve (sem patch, patch que não aplica, erro de sintaxe, testes quebrados), pede a correção uma vez na mesma tarefa, o que gasta bem menos que um ciclo novo (padrão: `true`) |
+**Opções de cada repositório.** Valem para um só, dentro dele, ou para todos, no topo do arquivo:
+
+| Campo | O que faz | Padrão |
+|---|---|---|
+| `mode` | `"continuous"` faz ciclos num PR só. Sem isso, um PR por repositório por dia | um PR por dia |
+| `focus` | o que pedir à Manus naquele repositório | `default_focus` |
+| `test_command` | comando de teste. Se falhar, a mudança não entra | sem testes |
+| `base_branch` | branch de destino do PR | o principal |
+| `protected_paths` | caminhos que o agente nunca altera | nenhum |
+| `draft_prs` | abre os PRs como rascunho | `true` |
+| `second_chance` | quando a entrega não serve, pede a correção uma vez na mesma tarefa. Gasta bem menos que um ciclo novo | `true` |
+| `task_timeout_minutes` | tempo máximo de cada tarefa na Manus | `90` |
+| `max_context_bytes`, `max_file_bytes` | quanto código vai em anexo para a Manus (mais código gasta mais créditos) | 400 mil e 120 mil |
+| `cycles_total`, `steps_per_cycle`, `work_branch`, `avoid_last_areas` | só no modo contínuo, explicados abaixo | `0`, `15`, `manus/evolucao`, `3` |
+| `max_files_per_task` (ou `max_files` num repositório) | só no modo de um PR: limite de arquivos alterados | `8` |
+| `skip_pr_if_tests_fail` | só no modo de um PR: não abre PR com testes quebrados | `true` |
+
+**Opções gerais**, só no topo do arquivo:
+
+| Campo | O que faz | Padrão |
+|---|---|---|
+| `repos` | lista de `dono/repositorio`, como texto simples ou objeto com opções (o nome vai em `repo`) | |
+| `pausado` | `true` para o agente sem desligar o workflow | `false` |
+| `max_keys` | quantas chaves da Manus usar, na ordem dos segredos | todas |
+| `default_focus` | o que pedir quando o repositório não tem `focus` | |
+| `agent_profile` | modelo da Manus: `lite`, `standard`, `max`... | `lite` |
+| `skills` | habilidades extras da Manus, explicadas abaixo | nenhuma |
+| `min_credits_per_task` | abaixo desse saldo a chave não começa tarefa | `30` |
+| `credits_reset_hour_utc` | hora da renovação, se a Manus não informar | `12` |
+| `max_run_minutes` | tempo máximo de cada execução | `320` |
+| `max_failures_in_row` | falhas seguidas que encerram a execução | `5` |
+| `max_cycles_per_run` | ciclos por execução (`0` = sem limite) | `0` |
+| `tasks_per_key_per_day` | só no modo de um PR: tarefas por chave por dia | `5` |
+
+Se uma opção estiver escrita errada, o log avisa e sugere o nome certo.
 
 ### 4. Teste
 Vá em **Actions → Agente N7 (Manus) → Run workflow**.
@@ -100,6 +124,8 @@ Com `cycles_total` em 0, os ciclos não têm fim. Para parar depois de um númer
 
 **Testes:** por padrão, os testes são rodados pela própria Manus e pelo CI do repositório no PR. O agente confere só a sintaxe dos arquivos mudados, sem executar nada, e diz isso no comentário do PR. Um ciclo com erro de sintaxe é descartado. Usar `test_command` no modo contínuo roda o código gerado no runner do GitHub Actions, que também tem as suas chaves. Só ative se confiar no resultado.
 
+**Fale com o agente pelo PR.** Um comentário seu que comece com `agente:` vira a prioridade do ciclo seguinte. Por exemplo: `agente: deixe o botão de imprimir maior`. Só valem comentários do dono do repositório. Se você fechar o PR sem fazer o merge, a Manus fica sabendo que aquelas melhorias foram recusadas e não propõe nada parecido.
+
 **Nada pago se perde.** Assim que a tarefa é criada, o agente a anota em `state/history.json` (`pendente`). Quedas de rede da Manus ou do GitHub são tentadas de novo. Se a execução acabar no meio, a próxima busca o resultado da mesma tarefa, mesmo com os créditos zerados. Uma tarefa que passa de `task_timeout_minutes`, ou que para para fazer uma pergunta, é encerrada para não gastar mais, e o agente aproveita o que ela já entregou. Um patch que não entrou no PR fica guardado por 30 dias em **Artifacts**, no fim da página da execução (só para repositórios públicos).
 
 **Branch em conflito.** Se o branch de trabalho não combina mais com a `main` (por exemplo, porque o trabalho dele já entrou por outro PR), o agente não insiste nele. Ele comenta no PR antigo e continua num branch novo a partir da `main` (`manus/evolucao-AAAAMMDD-HHMM`), que ganha um PR próprio. O nome do branch em uso fica em `state/history.json` (`work_branches`). O PR antigo fica aberto para você fechar ou aproveitar.
@@ -138,6 +164,14 @@ export GH_TOKEN="seu-token-github"
 python3 agent/run.py
 ```
 
+No Windows, pelo PowerShell:
+
+```powershell
+$env:MANUS_API_KEYS = "sua-chave"
+$env:GH_TOKEN = "seu-token-github"
+python agent\run.py
+```
+
 Precisa só de Python 3.9+ e git, sem dependências extras.
 
 ## Testar mudanças no próprio agente
@@ -159,6 +193,7 @@ Os testes rodam o agente de verdade contra uma Manus e um GitHub de mentira, na 
 | `github.py` | API, clone e envio. O token do GitHub não sai deste arquivo |
 | `manus.py` | API da Manus |
 | `workspace.py` | o que vai para a Manus, o que volta dela e os testes |
+| `dono.py` | seus pedidos em comentários do PR e as melhorias que você recusou |
 | `resposta.py` | lê o que a Manus respondeu num ciclo |
 | `pendente.py` | a tarefa já paga: retomada, correção e entrega recusada |
 | `painel.py` | `state/PAINEL.md` e o resumo de cada execução |
@@ -192,4 +227,6 @@ O histórico de tarefas fica em `state/history.json`. O agente usa esse históri
 - **Créditos:** a Manus libera 300 créditos grátis todo dia às 9h. O agente roda a cada 15 minutos e vai fazendo tarefas até os créditos acabarem. Uma tarefa costuma gastar algumas dezenas de créditos, mais em repositórios grandes. Para gastar menos por tarefa, diminua `max_context_bytes`. Confira no painel da Manus se as chamadas pela API usam esses créditos diários.
 - **Conectores:** em repositório público, a tarefa roda sem os conectores (e-mail, agenda e outros) ligados na sua conta da Manus, porque ela não precisa deles.
 - **Segurança:** os testes rodam o código gerado sem chaves, senhas ou tokens no ambiente, e caminhos fora do repositório são ignorados. Mesmo assim, revise todo PR antes do merge.
+- **Quando algo precisa de você** (token do GitHub vencido, chave da Manus recusada, repositório arquivado), o aviso aparece no topo do [painel](state/PAINEL.md) e da página da execução. O agente não gasta créditos enquanto isso.
+- **O que é barrado antes do envio:** chave ou senha escrita no código, arquivo com mais de 25 MB, atalho para fora do projeto e mudança que apaga boa parte dos arquivos.
 - **Uma conta só:** o `max_keys` do `config.json` limita quantas chaves o agente usa, na ordem dos segredos. Hoje é `1`: ele usa só a primeira chave e ignora as outras. A conta grátis tem um teto de 1.500 créditos diários por mês, que zera no dia 1, e a Manus recomenda não manter várias contas.
