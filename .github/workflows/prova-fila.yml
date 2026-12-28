@@ -1,0 +1,24 @@
+name: Prova da fila (temporária)
+on:
+  push:
+    branches: [claude/prova-fila]
+permissions:
+  contents: read
+jobs:
+  run:
+    concurrency:
+      group: prova-run
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 25; exit 1
+  proxima:
+    needs: run
+    if: ${{ !cancelled() && needs.run.result != 'cancelled' }}
+    concurrency:
+      group: prova-proxima
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "esperando"; sleep 75; echo "disparei"
