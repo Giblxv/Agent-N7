@@ -68,6 +68,11 @@ class Resposta(unittest.TestCase):
                 self.assertEqual((meta["title"], meta["plan"], meta["summary"]), ("Cache da prévia", ["a", "b"], resumo))
         self.assertIsNone(resposta._find_meta('o campo "title": está vazio'))
 
+    def test_lista_de_arquivos_embrulhada(self):
+        dados = workspace.find_json('{"resposta": {"title": "T", "files": [{"path": "a"}]}}',
+                                    lambda d: isinstance(d.get("files"), list))
+        self.assertEqual(dados["files"], [{"path": "a"}])
+
     def test_json_estragado_ao_acaso_nunca_derruba(self):
         r = random.Random(7)
         bom = '{"title": "T", "area": ["a"], "plan": ["1", "2"], "summary": "s\\n", "next_ideas": [], "files": [{"path": 1}]}'
