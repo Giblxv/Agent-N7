@@ -9,12 +9,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from github import retry_wait
 from registro import log
 
 BASE_URL = os.environ.get("MANUS_BASE_URL", "https://api.manus.ai").rstrip("/")
 AUTH_HEADER = os.environ.get("MANUS_AUTH_HEADER", "x-manus-api-key")
 POLL_S = float(os.environ.get("MANUS_POLL_SECONDS", 20))
-RETRY_S = float(os.environ.get("AGENT_RETRY_SECONDS", 5))
 CREDIT_WORDS = ("credit", "quota", "insufficient", "limit exceeded", "balance")
 # Erros em que palavras como "limit" ou "credit" não querem dizer que o saldo acabou.
 NOT_CREDIT_CODES = ("rate_limited", "invalid_argument", "not_found", "internal", "unauthenticated")
@@ -26,6 +26,11 @@ class ManusError(Exception):
 
 class ManusTransient(ManusError):
     """Falha passageira (rede, servidor fora do ar ou pedidos demais por minuto): vale tentar de novo."""
+
+    headers = None  # da resposta, para respeitar o Retry-After
+
+    def pause(self, attempt):
+        time.sleep(retry_wait(self.headers, attempt))
 
 
 class CreditsExhausted(ManusError):
@@ -96,10 +101,10 @@ class ManusClient:
             req = urllib.request.Request(url, data=data, method=method, headers=headers)
             try:
                 return self._send(req, path)
-            except ManusTransient:
+            except ManusTransient as e:
                 if attempt == attempts:
                     raise
-                time.sleep(RETRY_S * 2 ** (attempt - 1))
+                e.pause(attempt)
 
     @staticmethod
     def _send(req, path):
@@ -107,7 +112,10 @@ class ManusClient:
             with urllib.request.urlopen(req, timeout=120) as resp:
                 res = json.loads(resp.read().decode() or "{}")
         except urllib.error.HTTPError as e:
-            raise _error(e.code, path, e.read().decode(errors="replace"))
+            error = _error(e.code, path, e.read().decode(errors="replace"))
+            if isinstance(error, ManusTransient):
+                error.headers = e.headers
+            raise error
         except (OSError, http.client.HTTPException, ValueError) as e:
             raise ManusTransient(f"sem resposta em {path}: {e or type(e).__name__}")
         if isinstance(res, dict) and res.get("ok") is False:
@@ -231,7 +239,7 @@ class ManusClient:
             except ManusTransient as e:
                 if attempt == 4:
                     raise
-                time.sleep(RETRY_S * 2 ** (attempt - 1))
+                e.pause(attempt)
                 # Sem resposta, a tarefa pode ter sido criada mesmo assim: procura antes de criar (e pagar) outra.
                 if not e.args[0].startswith("HTTP 429"):
                     if not title:
@@ -249,7 +257,19 @@ class ManusClient:
 
     def send_message(self, task_id, text):
         """Continua uma tarefa que já terminou (por exemplo, para corrigir a entrega)."""
-        self._request("POST", "/v2/task.sendMessage", {"task_id": task_id, "message": {"content": text}})
+        for attempt in range(1, 5):
+            try:
+                self._request("POST", "/v2/task.sendMessage", {"task_id": task_id, "message": {"content": text}})
+                return
+            except ManusTransient as e:
+                if attempt == 4:
+                    raise
+                e.pause(attempt)
+                # Sem resposta, a mensagem pode ter chegado: mandar de novo faria (e cobraria) o trabalho duas vezes.
+                sent = [str((m.get("user_message") or {}).get("content")) for m in self.list_messages(task_id)
+                        if m.get("type") == "user_message"]
+                if sent and " ".join(sent[-1].split())[:200] == " ".join(text.split())[:200]:
+                    return
 
     def stop_task(self, task_id):
         """Para a tarefa, para ela não seguir gastando créditos. Uma falha aqui não atrapalha o ciclo."""
@@ -346,6 +366,12 @@ def _norm(name):
     return re.sub(r"[^a-z0-9]", "", str(name).lower())
 
 
+def credits_used(task):
+    """Créditos gastos pela tarefa (campo credit_usage do task.detail), se vier um número."""
+    used = task.get("credit_usage")
+    return used if isinstance(used, (int, float)) and not isinstance(used, bool) else None
+
+
 def file_attachment(filename, raw_bytes, mime="text/plain"):
     """Arquivo anexado à mensagem (ContentPart do tipo "file" da API v2)."""
     b64 = base64.b64encode(raw_bytes).decode()
@@ -395,4 +421,4 @@ def download(url, attempts=4):
             status = getattr(e, "code", 500)
             if attempt == attempts or (status < 500 and status != 429):
                 raise
-            time.sleep(RETRY_S * 2 ** (attempt - 1))
+            time.sleep(retry_wait(getattr(e, "headers", None), attempt))

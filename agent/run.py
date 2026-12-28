@@ -43,7 +43,7 @@ def modes(repo_cfg):
     """As peças de cada modo que o resgate de uma tarefa pendente precisa."""
     if repo_cfg.get("mode") == "continuous":
         return continuous.finish_cycle, continuous.fix_request, continuous.record
-    return single_pr.deliver, None, single_pr.record
+    return single_pr.deliver, single_pr.fix_request, single_pr.record
 
 
 def work(repos, clients, github, cfg, state, deadline):
@@ -94,4 +94,5 @@ if __name__ == "__main__":
     try:
         main()
     except settings.ConfigError as e:
+        painel.annotate(f"Arrume o config.json: {e}")
         sys.exit(f"Arrume o config.json: {e}")

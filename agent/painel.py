@@ -34,8 +34,41 @@ def situation(state, cfg):
         return f"⏳ Tarefa em andamento na Manus desde {when(started)}. A próxima execução busca o resultado."
     until = history.paused_until(state)
     if until:
-        return f"💤 Em pausa até {when(until)}: {state.get('motivo_pausa') or 'sem créditos'}."
+        since = history.parse(state.get("parado_desde"))
+        return (f"💤 Em pausa até {when(until)}: {state.get('motivo_pausa') or 'sem créditos'}"
+                + (f", desde {when(since)}." if since else "."))
+    until = history.wait_until(state)
+    if until:
+        return f"🔌 Esperando até {when(until)}: algum serviço está fora do ar ou recusando o agente."
     return "🟢 Trabalhando."
+
+
+def _credits(runs, now):
+    """Créditos gastos hoje e neste mês. O teto da conta grátis da Manus é por mês (horário de Greenwich)."""
+    today = month = 0
+    for r in runs:
+        moment, spent = history.run_time(r), r.get("credits")
+        if not moment or not isinstance(spent, (int, float)):
+            continue
+        if moment.astimezone(BRASILIA).date() == now.astimezone(BRASILIA).date():
+            today += spent
+        if (moment.year, moment.month) == (now.year, now.month):
+            month += spent
+    return f"**Créditos gastos:** {today:.0f} hoje, {month:.0f} neste mês." if month else ""
+
+
+def _warnings(state):
+    notes = state.get("avisos") or {}
+    if not notes:
+        return []
+    return ["", "## ⚠️ Precisa de você", "", *(f"- {_cell(n.get('texto'), 500)}" for n in notes.values())]
+
+
+def annotate(text):
+    """Aviso em destaque no topo da página da execução, no GitHub Actions."""
+    if os.environ.get("GITHUB_ACTIONS"):
+        text = clean(text).replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+        print(f"::error title=Precisa de você::{text}", flush=True)
 
 
 def _table(runs):
@@ -50,11 +83,13 @@ def _table(runs):
 
 def render(state, cfg):
     runs = state.get("runs", [])
-    lines = ["# Painel do Agente N7", "", situation(state, cfg), "",
+    spent_line = _credits(runs, dt.datetime.now(dt.timezone.utc))
+    lines = ["# Painel do Agente N7", "", situation(state, cfg), *_warnings(state), "",
+             *([spent_line, ""] if spent_line else []),
              "_Atualizado pelo próprio agente a cada execução. Horários de Brasília._"]
     for repo in dict.fromkeys(r.get("repo") for r in runs):
         mine = [r for r in runs if r.get("repo") == repo]
-        good = sum(r.get("result") in ("commit", "pr aberto") for r in mine)
+        good = sum(r.get("result") in history.DONE for r in mine)
         spent = [r["credits"] for r in mine if isinstance(r.get("credits"), (int, float))]
         lines += ["", f"## {repo}", "", f"- **Aproveitamento:** {good} de {len(mine)} tarefas recentes viraram código."]
         total = state.get("cycles", {}).get(repo)
@@ -74,11 +109,13 @@ def publish(state, cfg, started):
     try:
         PANEL_PATH.parent.mkdir(exist_ok=True)
         PANEL_PATH.write_text(render(state, cfg), encoding="utf-8")
+        for note in (state.get("avisos") or {}).values():
+            annotate(note.get("texto") or "")
         path = os.environ.get("GITHUB_STEP_SUMMARY")
         if path:
             new = [r for r in state["runs"] if (history.run_time(r) or started) >= started and r.get("date")]
             with open(path, "a", encoding="utf-8") as f:
-                f.write(clean(f"## {situation(state, cfg)}\n\n"
+                f.write(clean("\n".join([f"## {situation(state, cfg)}", *_warnings(state), "", ""])
                               + (_table(new) if new else "Nenhuma tarefa terminou nesta execução.") + "\n"))
     except Exception as e:  # noqa: BLE001
         log("Aviso: não consegui gravar o painel:", e)

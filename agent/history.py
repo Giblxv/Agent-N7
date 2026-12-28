@@ -7,6 +7,7 @@ import subprocess
 from registro import clean, log
 from settings import ROOT
 
+DONE = ("commit", "pr aberto")  # os resultados que viraram código num PR
 STATE_PATH = ROOT / "state" / "history.json"
 
 
@@ -41,6 +42,11 @@ def _parse(text):
 
 def save(state):
     STATE_PATH.parent.mkdir(exist_ok=True)
+    # O registro completo guarda 200 tarefas. Das mais antigas fica o nome do que foi feito, para nada se repetir.
+    for old in state["runs"][:-200]:
+        if old.get("title") and old.get("result") in DONE:
+            line = f"[{old['area']}] {old['title']}" if old.get("area") else old["title"]
+            state.setdefault("arquivo", {}).setdefault(old.get("repo"), []).append(line[:200])
     state["runs"] = state["runs"][-200:]
     # Grava ao lado e troca de uma vez: uma execução morta no meio não deixa o arquivo pela metade.
     tmp = STATE_PATH.with_suffix(".tmp")
@@ -53,13 +59,17 @@ def add_run(state, record):
     save(state)
 
 
-def run_time(record):
-    """Quando o registro foi gravado, ou None. Os antigos não dizem o fuso: eram UTC."""
+def parse(text):
+    """A data gravada, ou None se não der para ler. As antigas não dizem o fuso: eram UTC."""
     try:
-        when = dt.datetime.fromisoformat(record["date"])
-    except (KeyError, TypeError, ValueError):
+        moment = dt.datetime.fromisoformat(text)
+    except (TypeError, ValueError):
         return None
-    return when if when.tzinfo else when.replace(tzinfo=dt.timezone.utc)
+    return moment if moment.tzinfo else moment.replace(tzinfo=dt.timezone.utc)
+
+
+def run_time(record):
+    return parse(record.get("date"))
 
 
 def pause_until_reset(state, cfg, renew_at=(), reason="sem créditos"):
@@ -74,6 +84,7 @@ def pause_until_reset(state, cfg, renew_at=(), reason="sem créditos"):
         until = min(dt.datetime.fromtimestamp(min(known), dt.timezone.utc), now + dt.timedelta(days=1))
     state["sem_creditos_ate"] = until.isoformat(timespec="minutes")
     state["motivo_pausa"] = reason
+    state.setdefault("parado_desde", now.isoformat(timespec="minutes"))
     save(state)
     return until
 
@@ -82,8 +93,38 @@ def paused_until(state):
     """Fim da pausa, ou None se não há pausa ou ela já venceu."""
     if not state.get("sem_creditos_ate"):
         return None
-    until = dt.datetime.fromisoformat(state["sem_creditos_ate"])
-    return until if dt.datetime.now(dt.timezone.utc) < until else None
+    return _future(state["sem_creditos_ate"])
+
+
+def _future(text):
+    """A data gravada, ou None se ela já passou ou não dá para ler."""
+    moment = parse(text)
+    return moment if moment and dt.datetime.now(dt.timezone.utc) < moment else None
+
+
+def wait_until(state):
+    return _future(state.get("esperar_ate"))
+
+
+def retry_later(state, minutes=15):
+    """Marca a próxima execução para daqui a pouco: algo está fora do ar e insistir a cada 2 min não ajuda."""
+    until = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=minutes)
+    state["esperar_ate"] = until.isoformat(timespec="minutes")
+    save(state)
+    return until
+
+
+def warn(state, key, text):
+    """Anota um problema que só o dono resolve. Aparece no painel até deixar de existir."""
+    notes = state.setdefault("avisos", {})
+    if (notes.get(key) or {}).get("texto") != text:
+        notes[key] = {"texto": text, "desde": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes")}
+    log(f"PRECISA DE VOCÊ: {text}")
+    save(state)
+
+
+def solved(state, key):
+    state.get("avisos", {}).pop(key, None)
 
 
 def end_pause(state):

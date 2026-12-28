@@ -45,6 +45,19 @@ def git_network(args, cwd=None, attempts=4, before_retry=None):
             before_retry()
 
 
+class GitHubDenied(RuntimeError):
+    """O GitHub não deixa o agente trabalhar no repositório. Só o dono resolve; a mensagem é para ele."""
+
+
+MAX_BODY = 60_000  # o GitHub recusa descrições e comentários com mais de 65.536 letras
+
+
+def retry_wait(headers, attempt):
+    """Quantos segundos esperar: o que o servidor pediu (Retry-After, até 2 min) ou o dobro da vez anterior."""
+    asked = str((headers or {}).get("Retry-After") or "")
+    return max(RETRY_S * 2 ** (attempt - 1), min(int(asked), 120) if asked.isdigit() else 0)
+
+
 class GitHub:
     def __init__(self, token):
         self._token = token
@@ -53,6 +66,7 @@ class GitHub:
         """Chama a API. Leituras são repetidas em falha passageira; escritas não, para não duplicar."""
         attempts = 4 if method == "GET" else 1
         for attempt in range(1, attempts + 1):
+            headers = None
             req = urllib.request.Request(
                 API_URL + path,
                 data=json.dumps(payload).encode() if payload is not None else None,
@@ -68,7 +82,7 @@ class GitHub:
                 with urllib.request.urlopen(req, timeout=60) as r:
                     return json.loads(r.read().decode() or "{}")
             except urllib.error.HTTPError as e:
-                body = e.read().decode(errors="replace")
+                body, headers = e.read().decode(errors="replace"), e.headers
                 error = RuntimeError(f"GitHub {method} {path}: HTTP {e.code} {clean(body)[:400]}")
                 transient = e.code >= 500 or e.code == 429 or (e.code == 403 and "rate limit" in body.lower())
             except (OSError, http.client.HTTPException) as e:
@@ -76,7 +90,24 @@ class GitHub:
                 transient = True
             if not transient or attempt == attempts:
                 raise error
-            time.sleep(RETRY_S * 2 ** (attempt - 1))
+            time.sleep(retry_wait(headers, attempt))
+
+    def repo_info(self, repo):
+        """Dados do repositório. GitHubDenied explica o que o dono precisa arrumar quando não dá para trabalhar."""
+        try:
+            info = self.api("GET", f"/repos/{repo}")
+        except RuntimeError as e:
+            if "HTTP 401" in str(e):
+                raise GitHubDenied("O token do GitHub (segredo GH_PAT) venceu ou foi apagado. Crie outro em "
+                                   "github.com/settings/personal-access-tokens e troque o segredo.") from None
+            if "HTTP 403" in str(e) or "HTTP 404" in str(e):
+                raise GitHubDenied(f"O token do GitHub (segredo GH_PAT) não enxerga {repo}. Confira se o nome no "
+                                   "config.json está certo e se o token tem acesso a esse repositório.") from None
+            raise
+        if info.get("archived"):
+            raise GitHubDenied(f"{repo} está arquivado no GitHub e não aceita mudanças. Desarquive ou tire do "
+                               "config.json.")
+        return info
 
     def push_url(self, repo):
         return f"https://x-access-token:{self._token}@github.com/{repo}.git"
@@ -94,7 +125,7 @@ class GitHub:
 
     def open_pr(self, repo, title, body, head, base, draft):
         """Abre o PR. Numa falha passageira tenta de novo, sem abrir dois: antes procura o que já exista."""
-        payload = {"title": clean(title), "head": head, "base": base, "body": clean(body), "draft": bool(draft)}
+        payload = {"title": clean(title), "head": head, "base": base, "body": clean(body)[:MAX_BODY], "draft": bool(draft)}
         for attempt in range(1, 4):
             try:
                 return self.api("POST", f"/repos/{repo}/pulls", payload)
@@ -106,5 +137,8 @@ class GitHub:
                 if attempt == 3 or "HTTP 4" in str(e):
                     raise
 
+    def edit_pr(self, repo, number, body):
+        self.api("PATCH", f"/repos/{repo}/pulls/{number}", {"body": clean(body)[:MAX_BODY]})
+
     def comment(self, repo, number, body):
-        self.api("POST", f"/repos/{repo}/issues/{number}/comments", {"body": clean(body)})
+        self.api("POST", f"/repos/{repo}/issues/{number}/comments", {"body": clean(body)[:MAX_BODY]})
