@@ -216,7 +216,6 @@ def recent_activity(repo, github, workdir, base, branch):
 def failing_checks(repo, github, workdir, branch, base):
     """Nomes das checagens do CI que falham no branch de trabalho e não falham na base."""
     def failing(ref):
-        # origin/... é o estado de antes deste ciclo; o commit que acabou de ser enviado ainda não tem CI.
         sha = git(["rev-parse", "-q", "--verify", f"origin/{ref}"], cwd=workdir, check=False).stdout.strip()
         if not sha:
             return set()
@@ -377,12 +376,13 @@ def start_cycle(repo_cfg, client, github, state, cycle, dry_run):
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp) / "repo"
         branch, _ = prepare_branch(repo_cfg, state, github, work, base, dry_run)
+        # Antes do envio: o commit novo ainda não tem CI, vale o resultado do que já estava lá.
+        broken = failing_checks(repo, github, work, branch, base)
         # O branch precisa existir no GitHub para a Manus clonar o estado atual.
         if not dry_run:
             push(repo, github, branch, work)
         prompt, done = build_prompt(repo_cfg, state, cycle, branch,
-                                    recent_activity(repo, github, work, base, branch), private,
-                                    failing_checks(repo, github, work, branch, base))
+                                    recent_activity(repo, github, work, base, branch), private, broken)
         attachments = []
         if private:
             ctx = build_context(work, int(repo_cfg["max_context_bytes"]), int(repo_cfg["max_file_bytes"]))
