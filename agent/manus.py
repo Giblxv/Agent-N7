@@ -161,21 +161,8 @@ class ManusClient:
 
     def list_skills(self):
         """Skills da conta desta chave (skill.list), cada uma como dict. Só leitura."""
-        skills, cursor = [], None
-        for _ in range(20):
-            params = {"limit": 100}
-            if cursor:
-                params["cursor"] = cursor
-            res = self._request("GET", "/v2/skill.list", params=params)
-            items = next((res[k] for k in ("skills", "data", "items", "results")
-                          if isinstance(res.get(k), list)), None)
-            if items is None:
-                items = next((v for v in res.values() if isinstance(v, list)), [])
-            skills += [i for i in items if isinstance(i, dict)]
-            cursor = res.get("next_cursor")
-            if not res.get("has_more") or not cursor:
-                break
-        return skills
+        res = self._request("GET", "/v2/skill.list")
+        return [skill for skill in res.get("data") or [] if isinstance(skill, dict)]
 
     def _account_skills(self):
         """Skills da conta, lidas uma vez por execução. None se não deu para ler: a tarefa segue sem elas."""

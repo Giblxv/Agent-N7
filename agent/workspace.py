@@ -89,8 +89,10 @@ def find_json(text, accept):
             data, end = decoder.raw_decode(text, m.start())
         except ValueError:
             continue
-        if isinstance(data, dict) and accept(data):
-            return data
+        inside = [data, *data.values()] if isinstance(data, dict) else []  # às vezes vem embrulhado: {"result": {...}}
+        found = next((d for d in inside if isinstance(d, dict) and accept(d)), None)
+        if found:
+            return found
     return None
 
 

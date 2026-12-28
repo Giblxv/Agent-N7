@@ -23,7 +23,32 @@ def _find_meta(text):
     # O patch pode trazer JSON do próprio projeto: procura fora dele, e primeiro pelo formato completo.
     text = re.sub(r"^```diff\s*\n.*?^```", "", text, flags=re.S | re.M)
     return (find_json(text, lambda d: "title" in d and ("plan" in d or "summary" in d or "files" in d))
-            or find_json(text, lambda d: "title" in d or "plan" in d or "files" in d))
+            or find_json(text, lambda d: "title" in d or "plan" in d or "files" in d)
+            or _loose_meta(text))
+
+
+FIELDS = ("title", "area", "benefit", "plan", "summary", "tests", "next_ideas", "keep_base")
+
+
+def _loose_meta(text):
+    """Os campos de um JSON com defeito (aspas soltas, vírgula sobrando, cortado no fim), lidos um a um."""
+    heads = list(re.finditer(rf'["“”]({"|".join(FIELDS)})["“”]\s*:', text))
+    if not any(h.group(1) == "title" for h in heads) or len(heads) < 3:
+        return None
+    meta = {}
+    for head, following in zip(heads, [*heads[1:], None]):
+        value = text[head.end():following.start() if following else len(text)].split("\n```")[0].strip()
+        if value.startswith("["):
+            meta[head.group(1)] = [_unquote(v) for v in re.findall(r'["“”]((?:\\.|[^"“”\\])*)["“”]', value)]
+        else:
+            value = re.sub(r"\s*//[^\n]*$", "", value)
+            value = re.sub(r'["“”],\s*["“”]?\w*$', "", value)  # cortado no meio do campo seguinte
+            meta[head.group(1)] = _unquote(re.sub(r'^["“”]|["“”]?\s*[,}\]\s]*$', "", value))
+    return meta
+
+
+def _unquote(value):
+    return re.sub(r"\\([n\"])", lambda m: "\n" if m.group(1) == "n" else m.group(1), value)
 
 
 def parse_cycle(task):
