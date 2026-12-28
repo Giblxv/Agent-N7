@@ -149,8 +149,9 @@ class GitHub:
                 if attempt == 3 or "HTTP 4" in str(e):
                     raise
 
-    def edit_pr(self, repo, number, body):
-        self.api("PATCH", f"/repos/{repo}/pulls/{number}", {"body": clean(body)[:MAX_BODY]})
+    def edit_pr(self, repo, number, body, title=None):
+        changes = {"body": clean(body)[:MAX_BODY], **({"title": clean(title)} if title else {})}
+        self.api("PATCH", f"/repos/{repo}/pulls/{number}", changes)
 
     def comment(self, repo, number, body):
         self.api("POST", f"/repos/{repo}/issues/{number}/comments", {"body": clean(body)[:MAX_BODY]})

@@ -5,6 +5,7 @@ import re
 from registro import log
 
 REQUEST = re.compile(r"^\s*(?:/|@)?agente\b\s*[:,\-]?\s*(.+)", re.I | re.S)
+UNDO = re.compile(r"(?:desfazer|desfa[çc]a|reverter|reverta|tirar|tire)\s+(?:o\s+)?(?:ciclo\s+)?#?(\d+)[.!]*", re.I)
 MAX_TRIES = 2
 
 
@@ -34,26 +35,42 @@ def _command(text):
     return "continuar" if word in ("continuar", "continue", "continua", "voltar", "volte") else None
 
 
-def next_request(repo, github, pr, state):
-    """O pedido mais antigo ainda não atendido: (id, texto), ou None."""
-    if not pr:
-        return None
+def _last_pr_number(repo, state):
+    """O PR mais recente do agente, aberto ou não: é nele que o dono comenta. None se ainda não houve um."""
+    url = next((str(r["pr"]) for r in reversed(state["runs"]) if r.get("repo") == repo and r.get("pr")), "")
+    number = url.rsplit("/", 1)[-1]
+    return int(number) if number.isdigit() else None
+
+
+def _pending_messages(repo, github, number, state):
     done = state.get("pedidos", {}).get(repo, {})
     try:
-        return next(((i, text) for i, text in _messages(repo, github, pr["number"])
-                     if not _command(text) and done.get(i, 0) < MAX_TRIES), None)
+        return [(i, text) for i, text in _messages(repo, github, number) if done.get(i, 0) < MAX_TRIES] if number else []
     except Exception as e:  # noqa: BLE001
         log("Aviso: não consegui ler os comentários do PR:", e)
-        return None
+        return []
+
+
+def next_request(repo, github, pr, state):
+    """O pedido mais antigo ainda não atendido: (id, texto), ou None."""
+    number = pr["number"] if pr else _last_pr_number(repo, state)
+    return next((m for m in _pending_messages(repo, github, number, state)
+                 if not _command(m[1]) and not UNDO.fullmatch(m[1])), None)
+
+
+def undo_requests(repo, github, state):
+    """Pedidos "agente: desfazer 12" ainda não atendidos: [(id, número do ciclo)]."""
+    found = _pending_messages(repo, github, _last_pr_number(repo, state), state)
+    return [(i, int(m.group(1))) for i, m in ((i, UNDO.fullmatch(text)) for i, text in found) if m]
 
 
 def paused(repo, github, state):
     """O último comando do dono no PR mais recente foi "agente: pausar"? A resposta fica no histórico."""
-    url = next((str(r["pr"]) for r in reversed(state["runs"]) if r.get("repo") == repo and r.get("pr")), "")
-    if not url.rsplit("/", 1)[-1].isdigit():
+    number = _last_pr_number(repo, state)
+    if not number:
         return False
     try:
-        orders = [c for c in map(_command, (t for _, t in _messages(repo, github, url.rsplit("/", 1)[-1]))) if c]
+        orders = [c for c in (_command(text) for _, text in _messages(repo, github, number)) if c]
     except Exception as e:  # noqa: BLE001
         log("Aviso: não consegui ler os comentários do PR:", e)
         return bool(state.get("pausado_pelo_dono"))
@@ -71,13 +88,11 @@ def attended(state, repo, request_id, ok):
     return not ok and done[request_id] >= MAX_TRIES
 
 
-def tell_failed(repo, github, state, result):
-    """Conta ao dono, no PR, que o pedido dele não deu certo."""
-    url = next((str(r["pr"]) for r in reversed(state["runs"]) if r.get("repo") == repo and r.get("pr")), "")
+def tell(repo, github, state, text):
+    """Responde ao dono no PR."""
     try:
-        github.comment(repo, int(url.rsplit("/", 1)[-1]), (
-            f"Tentei o seu pedido {MAX_TRIES} vezes e não consegui: {result}.\n\nSe ainda quiser, escreva de novo com "
-            "mais detalhes ou divida em partes menores.\n\n---\n_Gerado automaticamente pelo Agente N7._"))
+        github.comment(repo, _last_pr_number(repo, state),
+                       f"{text}\n\n---\n_Gerado automaticamente pelo Agente N7._")
     except Exception as e:  # noqa: BLE001
         log("Não consegui responder ao pedido no PR:", e)
 
