@@ -54,6 +54,14 @@ class Painel(Base):
             self.assertIn(trecho, painel.situation(estado, cfg))
 
 
+    def test_creditos_do_dia_e_do_mes(self):
+        agora = dt.datetime(2026, 12, 28, 15, tzinfo=dt.timezone.utc)
+        runs = [{"date": d, "credits": c} for d, c in (
+            ("2026-12-28T10:00:00+00:00", 50), ("2026-12-28T01:00:00", 40),  # 22h do dia 27 em Brasília
+            ("2026-12-02T10:00:00", 30), ("2026-11-30T10:00:00", 999), (None, 7))]
+        self.assertIn("50 hoje, 120 neste mês", painel._credits(runs, agora))
+
+
 class Segredos(unittest.TestCase):
     def test_somem_de_qualquer_texto(self):
         registro.protect("chave-super-secreta", "", None)
@@ -89,6 +97,11 @@ class Config(Base):
         m = self.mundo(max_kes=1)
         m.roda(DRY_RUN="true")
         self.assertIn('Você quis dizer "max_keys"?', m.saida)
+
+    def test_readme_explica_todas_as_opcoes(self):
+        texto = (RAIZ / "README.md").read_text(encoding="utf-8")
+        for opcao in settings.NUMBERS | settings.TEXTS | settings.FLAGS | settings.OTHERS:
+            self.assertIn(f"`{opcao}`", texto)
 
     def test_config_de_verdade_e_valida(self):
         cfg = settings.load_config()

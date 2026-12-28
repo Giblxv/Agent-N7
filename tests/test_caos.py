@@ -60,10 +60,13 @@ class Caos(unittest.TestCase):
                     m.entrega_patch({"app.py": f"x = {semente}\n"}, correcao=True)
                     for rota in ROTAS_MANUS:
                         for _ in range(8):
-                            m.manus.falhas[rota].append(r.choice([None, None, None, "cai", 500]))
+                            m.manus.falhas[rota].append(r.choice(
+                                [None, None, None, "cai", 500, ("depois", "cai")]))
                     m.roda()
                     self.confere(m, semente)
-                    self.assertLessEqual(m.manus.conta("POST", "/v2/task.sendMessage"), 1, m.saida)
+                    chegaram = [e for t in m.manus.tarefas.values() for e in t.get("extra", [])
+                                if e["type"] == "user_message"]
+                    self.assertLessEqual(len(chegaram), 1, m.saida)
                     self.assertIn(m.ultimo()["result"].split(":")[0], ("commit", "sem patch", "erro manus"), m.saida)
                 finally:
                     m.fecha()

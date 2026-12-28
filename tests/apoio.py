@@ -42,9 +42,11 @@ class Servidor:
             def log_message(self, *a):
                 pass
 
-            def _responde(self, status, corpo):
+            def _responde(self, status, corpo, cabecalhos=None):
                 dados = corpo if isinstance(corpo, bytes) else json.dumps(corpo).encode()
                 self.send_response(status)
+                for nome, valor in (cabecalhos or {}).items():
+                    self.send_header(nome, valor)
                 self.send_header("Content-Length", str(len(dados)))
                 self.end_headers()
                 self.wfile.write(dados)
@@ -70,8 +72,8 @@ class Servidor:
                     self.close_connection = True
                     self.connection.close()
                     return
-                status, corpo = falha if isinstance(falha, tuple) else (falha, {"message": f"falha {falha}"})
-                self._responde(status, corpo)
+                status, corpo, *resto = falha if isinstance(falha, tuple) else (falha, {"message": f"falha {falha}"})
+                self._responde(status, corpo, *resto)
 
             do_GET = do_POST = do_PATCH = _trata
 
@@ -179,7 +181,8 @@ class GitHubFalso(Servidor):
         self.bare = bare
         self.prs = []
         self.comentarios = []
-        self.privado = False
+        self.privado = self.arquivado = False
+        self.conversa = []  # comentários de pessoas: (id, autor, texto)
         self.checks = {}  # sha -> lista de check runs
 
     def sha(self, ref):
@@ -188,7 +191,7 @@ class GitHubFalso(Servidor):
     def atende(self, metodo, rota, params, corpo, headers):
         base = f"/repos/{REPO}"
         if rota == base:
-            return 200, {"default_branch": "main", "private": self.privado}
+            return 200, {"default_branch": "main", "private": self.privado, "archived": self.arquivado}
         if rota == f"{base}/pulls" and metodo == "GET":
             achados = [p for p in self.prs
                        if params.get("state", "open") in ("all", p["state"])
@@ -203,6 +206,10 @@ class GitHubFalso(Servidor):
             pr = self.prs[int(rota.rsplit("/", 1)[1]) - 1]
             pr.update(corpo)
             return 200, pr
+        if rota.endswith("/comments") and metodo == "GET":
+            inicio = (int(params.get("page", 1)) - 1) * 100
+            return 200, [{"id": i, "author_association": quem, "body": texto}
+                         for i, quem, texto in self.conversa[inicio:inicio + 100]]
         if rota.endswith("/comments"):
             self.comentarios.append((int(rota.split("/")[-2]), corpo["body"]))
             return 201, {}
@@ -282,6 +289,9 @@ class Mundo:
 
     def estado(self):
         return json.loads(self.estado_path.read_text())
+
+    def painel(self):
+        return (self.n7 / "state" / "PAINEL.md").read_text()
 
     def grava_estado(self, estado):
         self.estado_path.parent.mkdir(exist_ok=True)

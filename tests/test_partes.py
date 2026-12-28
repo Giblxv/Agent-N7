@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import apoio  # noqa: F401  (põe agent/ no caminho de importação)
+import apoio  # põe agent/ no caminho de importação
 import manus
 import resposta
 import workspace
@@ -82,7 +82,7 @@ class Conferencia(unittest.TestCase):
         self.dir = Path(tmp.name)
         git(["init", "-q"], cwd=self.dir)
         for nome, texto in {"bom.py": "a = 1\n", "ruim.py": "a = (\n", "dado.json": "{}", "solto.json": "// x\n{}",
-                            "t.md": "x\n"}.items():
+                            "t.md": "x\n", "p.toml": "a = 1\n", "cheio.txt": "x\n"}.items():
             (self.dir / nome).write_text(texto)
         git(["add", "-A"], cwd=self.dir)
         git(["-c", "user.name=x", "-c", "user.email=x@x", "commit", "-qm", "x"], cwd=self.dir)
@@ -100,6 +100,11 @@ class Conferencia(unittest.TestCase):
                          [])
         self.assertEqual(len(self.confere(bom__py="a = (\n", novo__py="def\n", dado__json="{",
                                           t__md="<<<<<<< a\n=======\n>>>>>>> b\n")), 4)
+
+    @unittest.skipIf(workspace.tomllib is None, "Python sem tomllib")
+    def test_toml_e_arquivo_vazio(self):
+        self.assertEqual(self.confere(p__toml="a = 2\n", cheio__txt="y\n"), [])
+        self.assertEqual(len(self.confere(p__toml="a = = 2\n", cheio__txt="")), 2)
 
     def test_nao_executa_o_codigo(self):
         alvo = self.dir / "prova"
@@ -131,6 +136,16 @@ class TestesDoRepositorio(unittest.TestCase):
 
     def test_sem_comando_nao_e_aprovacao(self):
         self.assertIsNone(workspace.run_tests("", ".")[0])
+
+
+class Terminal(unittest.TestCase):
+    def test_simbolo_desconhecido_nao_derruba(self):
+        import subprocess
+        r = subprocess.run([sys.executable, "-c", "import registro; registro.log('∞ ação ✅')"],
+                           cwd=apoio.RAIZ / "agent", env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+                           capture_output=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("? ação ?".encode("cp1252"), r.stdout)
 
 
 class Git(unittest.TestCase):
