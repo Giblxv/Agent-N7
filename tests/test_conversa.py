@@ -56,6 +56,35 @@ class Conflito(Base):
         self.assertEqual(m.ultimo()["result"], "commit", m.saida)
         self.assertNotIn("ficou para trás", m.painel())
 
+    def test_trabalho_que_ja_entrou_por_outro_pr(self):
+        """O dono juntou tudo num commit só (squash) e seguiu mudando: não há o que resolver nem o que pagar."""
+        m = self.mundo({"cycles_total": 0}, max_cycles_per_run=1)
+        m.entrega_patch({"app.py": NOVO, "b.py": "b = 1\n", "c.py": "c = 1\n"})
+        m.roda()
+        m.publica({"app.py": NOVO, "b.py": "b = 1\n", "c.py": "c = 1\n"}, mensagem="v2: incorpora a evolução (#9)")
+        m.publica({"app.py": NOVO.replace("Soma.", "Soma tudo."), "b.py": "b = 2\n"})
+        m.manus.creditos = 300
+        m.entrega_patch({"d.py": "d = 1\n"})
+        m.roda()
+        self.assertEqual((m.ultimo()["result"], len(m.github.prs)), ("commit", 2), m.saida)
+        self.assertEqual(len(m.manus.tarefas), 2)
+        self.assertIn("já está no branch principal", m.github.comentarios[1][1])
+        self.assertRegex(m.painel(), "pull/1 pode ser fechado: o trabalho dele já entrou .*v2: incorpora a evolução")
+        self.assertIn(b"Soma tudo.", m.arquivo("app.py", m.estado()["work_branches"][REPO]))
+
+    def test_pr_fechado_depois_de_entrar_por_outro_nao_e_recusa(self):
+        m = self.mundo({"cycles_total": 0}, max_cycles_per_run=1)
+        m.entrega_patch({"app.py": NOVO, "b.py": "b = 1\n"}, titulo="Aceita por fora")
+        m.roda()
+        m.publica({"app.py": NOVO, "b.py": "b = 1\n"}, mensagem="v2 (#9)")
+        m.github.prs[0]["state"] = "closed"
+        m.manus.creditos = 300
+        m.entrega_patch({"d.py": "d = 1\n"})
+        m.roda()
+        self.assertEqual((m.ultimo()["result"], len(m.github.prs)), ("commit", 2), m.saida)
+        self.assertNotIn("recusados", m.estado())
+        self.assertNotIn("O DONO RECUSOU", [p for _, r, p in m.manus.pedidos if r == CRIAR][1]["message"]["content"][0]["text"])
+
     def test_arquivo_que_deve_ficar_como_na_base(self):
         m = self.com_conflito()
         m.entrega_patch({}, patch=b"", meta={"keep_base": ["app.py"]})
@@ -254,6 +283,13 @@ class Variedade(Base):
 
 
 class Conversa(Base):
+    def test_painel_sabe_que_o_pr_foi_aceito(self):
+        m = self.com_pr()
+        m.manus.creditos = 5
+        m.github.prs[0].update(state="closed", merged_at="2026-01-01T00:00:00Z")
+        m.roda()
+        self.assertIn("pull/1, aceito.", m.painel())
+
     def com_pr(self, **cfg):
         m = self.mundo({"cycles_total": 0, **cfg}, max_cycles_per_run=1)
         m.entrega_patch({"app.py": NOVO}, titulo="Primeira")

@@ -128,6 +128,8 @@ Com `cycles_total` em 0, os ciclos não têm fim. Para parar depois de um númer
 
 **Nada pago se perde.** Assim que a tarefa é criada, o agente a anota em `state/history.json` (`pendente`). Quedas de rede da Manus ou do GitHub são tentadas de novo. Se a execução acabar no meio, a próxima busca o resultado da mesma tarefa, mesmo com os créditos zerados. Uma tarefa que passa de `task_timeout_minutes`, ou que para para fazer uma pergunta, é encerrada para não gastar mais, e o agente aproveita o que ela já entregou. Um patch que não entrou no PR fica guardado por 30 dias em **Artifacts**, no fim da página da execução (só para repositórios públicos).
 
+**Trabalho que já entrou por outro PR.** Se você juntou o trabalho do agente à `main` por outro caminho, ele percebe, avisa que o PR antigo pode ser fechado e recomeça da `main`, sem gastar créditos.
+
 **Branch em conflito.** Se o branch de trabalho não combina mais com a `main` (por exemplo, porque você mudou as mesmas linhas), o agente usa um ciclo para a Manus resolver o conflito, mantendo os dois lados. Assim o PR não é abandonado com tudo o que já tem. Se não der certo, ou se forem mais de 20 arquivos, ele não insiste: comenta no PR antigo e continua num branch novo a partir da `main` (`manus/evolucao-AAAAMMDD-HHMM`), que ganha um PR próprio. O nome do branch em uso fica em `state/history.json` (`work_branches`). O PR antigo fica aberto para você fechar ou aproveitar.
 
 ## Skills (habilidades extras da Manus)

@@ -214,9 +214,10 @@ class GitHubFalso(Servidor):
         if rota.endswith("/contents/config.json"):
             return 200, {"content": base64.b64encode(json.dumps(self.config_na_main).encode()).decode()}
         if rota == f"{base}/pulls" and metodo == "GET":
+            dono = REPO.split("/")[0]
             achados = [p for p in self.prs
                        if params.get("state", "open") in ("all", p["state"])
-                       and params.get("head", f"dono:{p['head']['ref']}") == f"dono:{p['head']['ref']}"]
+                       and params.get("head", f"{dono}:{p['head']['ref']}") == f"{dono}:{p['head']['ref']}"]
             for p in achados:
                 if p["state"] == "open":
                     p["head"]["sha"] = self.sha(p["head"]["ref"])

@@ -687,6 +687,24 @@ class Protecao(Base):
         self.assertIn("chegou cortado no meio", m.saida)
         self.assertEqual(m.github.prs, [])
 
+    def test_patch_que_perdeu_arquivos_inteiros(self):
+        """Cortado bem no fim de um arquivo, o patch parece bom. O total escrito antes dele denuncia."""
+        m = self.mundo()
+        inteiro = m.patch({"a1.py": "a = 1\n", "a2.py": "a = 2\n"})
+        total = b" 2 files changed, 2 insertions(+)\n"
+        m.entrega_patch({}, patch=total + inteiro[:inteiro.index(b"diff --git a/a2.py")])
+        m.entrega_patch({}, patch=total + inteiro, correcao=True)
+        m.roda()
+        self.assertEqual((m.ultimo()["result"], m.ultimo().get("corrigido")), ("commit", "patch não aplicou"), m.saida)
+        self.assertEqual((m.arquivo("a1.py"), m.arquivo("a2.py")), (b"a = 1\n", b"a = 2\n"))
+
+    def test_patch_inteiro_com_fim_de_linha_do_windows(self):
+        m = self.mundo()
+        m.entrega_patch({}, patch=m.patch({"app.py": NOVO}).replace(b"\n", b"\r\n"))
+        m.roda()
+        self.confere_commit(m)
+        self.assertNotIn(b"\r", m.arquivo("app.py"))
+
     def test_apagar_testes_so_a_pedido_do_dono(self):
         arquivos = {"app.py": "a = 1\n", "tests/test_app.py": "def test(): pass\n"}
         m = self.mundo({"second_chance": False, "cycles_total": 0}, arquivos, max_cycles_per_run=1)
