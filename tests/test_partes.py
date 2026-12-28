@@ -1,0 +1,162 @@
+"""Peças soltas: leitura da resposta, conferência de sintaxe, testes do repositório e erros da Manus."""
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import apoio  # noqa: F401  (põe agent/ no caminho de importação)
+import continuous
+import manus
+import workspace
+from github import git, git_network, mask
+
+DIFF_MD = """diff --git a/LEIA.md b/LEIA.md
+--- a/LEIA.md
++++ b/LEIA.md
+@@ -1,2 +1,6 @@
+ # Título
++```bash
++rode isto
++```
+ fim
++depois do bloco
+"""
+
+
+class Resposta(unittest.TestCase):
+    def test_patch_com_bloco_de_codigo_dentro_chega_inteiro(self):
+        texto = "Pronto!\n```json\n{\"title\": \"x\"}\n```\n\n```diff\n" + DIFF_MD + "```\nAté mais."
+        self.assertEqual(continuous._find_patch(texto), DIFF_MD)
+        self.assertEqual(continuous._find_patch("Segue:\n" + DIFF_MD), DIFF_MD)
+
+    def test_texto_sem_patch(self):
+        self.assertIsNone(continuous._find_patch("não consegui rodar diff --git desta vez\n```\nls\n```"))
+
+    def test_vale_o_ultimo_patch_entregue(self):
+        arquivos = {"u1": b"diff --git a/a b/a\nrascunho\n", "u2": b"diff --git a/a b/a\nfinal\n", "u3": b"nada"}
+        tarefa = {"messages": [{"type": "assistant_message", "assistant_message": {
+            "content": "ok", "attachments": [{"filename": n, "url": "http://x/" + u}]}}
+            for n, u in (("changes.patch", "u1"), ("changes.patch", "u2"), ("notas.md", "u3"))]}
+        with mock.patch.object(continuous, "download", lambda url: arquivos[url.rsplit("/", 1)[1]]):
+            _, patch = continuous.parse_cycle(tarefa)
+        self.assertIn("final", patch)
+
+    def test_campos_em_formato_inesperado(self):
+        meta = continuous.clean_meta({"title": None, "area": ["a", "b"], "plan": "um\ndois", "tests": 3,
+                                      "next_ideas": "só uma", "summary": {"x": 1}})
+        self.assertEqual((meta["title"], meta["area"], meta["plan"], meta["next_ideas"], meta["tests"]),
+                         ("", "a, b", ["um", "dois"], ["só uma"], "3"))
+        self.assertEqual(continuous.clean_meta({"plan": 7, "next_ideas": None})["plan"], [])
+
+
+class ErrosDaManus(unittest.TestCase):
+    def tipo(self, status, code, message):
+        import json
+        return type(manus._error(status, "/x", json.dumps({"ok": False, "error": {"code": code, "message": message}})))
+
+    def test_cada_erro_no_seu_lugar(self):
+        for args, esperado in {
+            (429, "rate_limited", "Rate limit exceeded."): manus.ManusTransient,
+            (0, "rate_limited", "Rate limit exceeded."): manus.ManusTransient,
+            (500, "internal", "credit service down"): manus.ManusTransient,
+            (402, "payment", "x"): manus.CreditsExhausted,
+            (400, "failed_precondition", "Insufficient credits"): manus.CreditsExhausted,
+            (429, "quota", "Daily quota reached"): manus.CreditsExhausted,
+            (401, "unauthenticated", "Invalid API key"): manus.KeyRejected,
+            (400, "invalid_argument", "credit_limit must be int"): manus.ManusError,
+            (404, "not_found", "task not found"): manus.ManusError,
+        }.items():
+            self.assertIs(self.tipo(*args), esperado, args)
+        self.assertIs(type(manus._error(503, "/x", "<html>")), manus.ManusTransient)
+        self.assertIs(type(manus._error(400, "/x", "[]")), manus.ManusError)
+
+
+class Conferencia(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        git(["init", "-q"], cwd=self.dir)
+        for nome, texto in {"bom.py": "a = 1\n", "ruim.py": "a = (\n", "dado.json": "{}", "solto.json": "// x\n{}",
+                            "t.md": "x\n"}.items():
+            (self.dir / nome).write_text(texto)
+        git(["add", "-A"], cwd=self.dir)
+        git(["-c", "user.name=x", "-c", "user.email=x@x", "commit", "-qm", "x"], cwd=self.dir)
+
+    def confere(self, **arquivos):
+        nomes = []
+        for nome, texto in arquivos.items():
+            nome = nome.replace("__", ".")
+            (self.dir / nome).write_text(texto)
+            nomes.append(nome)
+        return workspace.check_syntax(self.dir, nomes)
+
+    def test_acusa_so_o_que_a_mudanca_estragou(self):
+        self.assertEqual(self.confere(bom__py="a = 2\n", ruim__py="b = (\n", solto__json="// y\n{}", dado__json="[]"),
+                         [])
+        self.assertEqual(len(self.confere(bom__py="a = (\n", novo__py="def\n", dado__json="{",
+                                          t__md="<<<<<<< a\n=======\n>>>>>>> b\n")), 4)
+
+    def test_nao_executa_o_codigo(self):
+        alvo = self.dir / "prova"
+        self.confere(novo__py=f"open({str(alvo)!r}, 'w')\n")
+        self.assertFalse(alvo.exists())
+
+
+class TestesDoRepositorio(unittest.TestCase):
+    def test_nao_veem_segredos(self):
+        ambiente = {"PATH": os.environ["PATH"], "GH_TOKEN": "t0", "MANUS_API_KEYS": "k0", "GITHUB_ENV": "/x",
+                    "MINHA_SENHA_TOKEN": "s0", "GH_PAT": "p0", "LANG_X": "fica"}
+        with mock.patch.dict(os.environ, ambiente, clear=True):
+            ok, saida = workspace.run_tests("env", ".")
+        self.assertTrue(ok)
+        self.assertIn("LANG_X=fica", saida)
+        for nome in ("GH_TOKEN", "MANUS_API_KEYS", "GITHUB_ENV", "MINHA_SENHA_TOKEN", "GH_PAT"):
+            self.assertNotIn(nome, saida)
+
+    def test_processo_esquecido_nao_prende(self):
+        inicio = time.time()
+        ok, _ = workspace.run_tests("sleep 60 & echo fim", ".")
+        self.assertTrue(ok)
+        self.assertLess(time.time() - inicio, 10)
+
+    def test_tempo_limite(self):
+        ok, saida = workspace.run_tests("sleep 60", ".", timeout_s=1)
+        self.assertFalse(ok)
+        self.assertIn("tempo limite", saida)
+
+    def test_sem_comando_nao_e_aprovacao(self):
+        self.assertIsNone(workspace.run_tests("", ".")[0])
+
+
+class Git(unittest.TestCase):
+    def test_repete_so_quando_a_culpa_e_da_rede(self):
+        import github
+        chamadas = []
+
+        def falso(args, cwd=None, check=True):
+            chamadas.append(args)
+            erro = erros[min(len(chamadas), len(erros)) - 1]
+            return mock.Mock(returncode=1 if erro else 0, stderr=erro)
+
+        with mock.patch.object(github, "git", falso), mock.patch.object(github, "RETRY_S", 0):
+            erros = ["fatal: Could not resolve host: github.com", "The requested URL returned error: 503", ""]
+            self.assertEqual(git_network(["push"]).returncode, 0)
+            self.assertEqual(len(chamadas), 3)
+            chamadas.clear()
+            erros = ["! [rejected] (fetch first)"]
+            self.assertEqual(git_network(["push"]).returncode, 1)
+            self.assertEqual(len(chamadas), 1)
+
+    def test_token_nao_aparece_no_erro(self):
+        with self.assertRaises(RuntimeError) as e:
+            git(["clone", "https://x-access-token:segredo@127.0.0.1:1/a/b.git", "/tmp/nao-existe-n7"])
+        self.assertNotIn("segredo", str(e.exception))
+        self.assertIn("***", mask("https://x-access-token:segredo@github.com"))
+
+
+if __name__ == "__main__":
+    sys.exit(unittest.main())

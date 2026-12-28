@@ -56,7 +56,7 @@ Vá em **Actions → Agente N7 (Manus) → Run workflow**.
 - Com **dry_run** marcado, ele só mostra o prompt e não gasta créditos.
 - Sem dry_run, faz o trabalho de verdade.
 
-Depois disso, ele roda sozinho **a cada 15 minutos, sem data para parar**. Cada execução trabalha até os créditos acabarem. Quando todas as chaves ficam sem créditos, as execuções seguintes terminam na hora até a Manus renovar os créditos às 9h de Brasília (`credits_reset_hour_utc`: 12). O agente usa uma chave até ela ficar sem créditos e então passa para a próxima. Só entra em pausa quando **todas** as chaves ficam sem créditos, e volta às 9h de Brasília. Durante a pausa, cada execução consulta o saldo das chaves, o que não gasta créditos. Se alguma chave recebeu créditos antes do horário (renovação em outro horário, compra ou virada do mês), o agente volta a trabalhar na hora. Antes de cada ciclo, o saldo da chave também é conferido: chave vazia é pulada sem clonar o repositório. O histórico guarda quantos créditos cada ciclo gastou. Depois de 5 falhas seguidas (`max_failures_in_row`), a execução termina e a próxima recomeça em cerca de 2 minutos, sem pausa longa. Para mudar o horário, edite o `cron` em `.github/workflows/agent.yml`.
+Depois disso, ele roda sozinho **a cada 15 minutos, sem data para parar**. Cada execução trabalha até os créditos acabarem. Quando todas as chaves ficam sem créditos, as execuções seguintes terminam na hora até a hora em que a Manus diz que renova os créditos. Se ela não informar, vale 9h de Brasília (`credits_reset_hour_utc`: 12). O agente usa uma chave até ela ficar sem créditos e então passa para a próxima. Só entra em pausa quando **todas** as chaves ficam sem créditos. Durante a pausa, cada execução consulta o saldo das chaves, o que não gasta créditos. Se alguma chave recebeu créditos antes do horário (renovação em outro horário, compra ou virada do mês), o agente volta a trabalhar na hora. Antes de cada ciclo, o saldo da chave também é conferido: chave vazia é pulada sem clonar o repositório. O histórico guarda quantos créditos cada ciclo gastou. Depois de 5 falhas seguidas (`max_failures_in_row`), a execução termina e a próxima recomeça em cerca de 2 minutos, sem pausa longa. Para mudar o horário, edite o `cron` em `.github/workflows/agent.yml`.
 
 ## Modo contínuo (ciclos de 15 passos, um atrás do outro)
 
@@ -92,7 +92,9 @@ Com `cycles_total` em 0, os ciclos não têm fim. Para parar depois de um númer
 
 **Limite real:** os 300 créditos grátis por dia dão para poucos ciclos por dia, porque cada ciclo é uma tarefa completa da Manus. Então os ciclos se espalham ao longo dos dias, conforme os créditos renovam. Mais chaves ou um plano pago aceleram o processo.
 
-**Testes:** por padrão, os testes são rodados pela própria Manus e pelo CI do repositório no PR. Usar `test_command` no modo contínuo roda o código gerado no runner do GitHub Actions, que também tem as suas chaves. Só ative se confiar no resultado.
+**Testes:** por padrão, os testes são rodados pela própria Manus e pelo CI do repositório no PR. O agente confere só a sintaxe dos arquivos mudados, sem executar nada, e diz isso no comentário do PR. Um ciclo com erro de sintaxe é descartado. Usar `test_command` no modo contínuo roda o código gerado no runner do GitHub Actions, que também tem as suas chaves. Só ative se confiar no resultado.
+
+**Nada pago se perde.** Assim que a tarefa é criada, o agente a anota em `state/history.json` (`pendente`). Quedas de rede da Manus ou do GitHub são tentadas de novo. Se a execução acabar no meio, a próxima busca o resultado da mesma tarefa, mesmo com os créditos zerados. Uma tarefa que passa de `task_timeout_minutes`, ou que para para fazer uma pergunta, é encerrada para não gastar mais, e o agente aproveita o que ela já entregou.
 
 **Branch em conflito.** Se o branch de trabalho não combina mais com a `main` (por exemplo, porque o trabalho dele já entrou por outro PR), o agente não insiste nele. Ele comenta no PR antigo e continua num branch novo a partir da `main` (`manus/evolucao-AAAAMMDD-HHMM`), que ganha um PR próprio. O nome do branch em uso fica em `state/history.json` (`work_branches`). O PR antigo fica aberto para você fechar ou aproveitar.
 
@@ -132,6 +134,14 @@ python3 agent/run.py
 
 Precisa só de Python 3.9+ e git, sem dependências extras.
 
+## Testar mudanças no próprio agente
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+Os testes rodam o agente de verdade contra uma Manus e um GitHub de mentira, na sua máquina: nenhum crédito é gasto. O workflow **Testes** faz o mesmo em cada pull request.
+
 ## Onde cada coisa mora
 
 | Arquivo em `agent/` | Responsabilidade |
@@ -156,17 +166,19 @@ Opções como `draft_prs`, `steps_per_cycle` e `task_timeout_minutes` valem para
 | `MANUS_AUTH_HEADER` | `x-manus-api-key` |
 | `MANUS_AGENT_PROFILE` | `lite` (ou `agent_profile` no `config.json`: `lite`, `standard`, `max`...) |
 | `MANUS_MIN_CREDITS` | `30` (ou `min_credits_per_task` no `config.json`): abaixo desse saldo, passa para a próxima chave |
+| `MANUS_POLL_SECONDS` | `20`: intervalo entre as consultas a uma tarefa |
+| `AGENT_RETRY_SECONDS` | `5`: espera antes de tentar de novo depois de uma queda (dobra a cada vez) |
 | `DRY_RUN` | desligado |
 
 O agente usa a **API v2 da Manus**. Ele cria a tarefa com `task.create`, acompanha o status com `task.detail` e lê a resposta e os arquivos (como o `changes.patch`) com `task.listMessages`. Antes de criar cada tarefa, consulta o saldo com `usage.availableCredits` e pula as chaves sem créditos.
 
 Para pausar o agente sem desligar o workflow, coloque `"pausado": true` no `config.json`. Para investigar a API sem gastar créditos, rode o workflow à mão com a opção **diagnostico** marcada.
 
-Para variar os temas, a cada ciclo o agente proíbe as áreas dos últimos ciclos (`avoid_last_areas` no `config.json`, padrão 3). Caminhos listados em `protected_paths` (para o Autorip: `docs/releases/` e `installer.iss`) nunca são alterados: o agente descarta mudanças neles antes do commit. A Manus também é instruída a não criar notas de versão nem mudar o número da versão.
+Para variar os temas, a cada ciclo o agente proíbe as áreas dos últimos ciclos (`avoid_last_areas` no `config.json`, padrão 3). Caminhos listados em `protected_paths` (para o Autorip: `docs/releases/` e `installer.iss`) nunca são alterados: o agente descarta mudanças neles antes do commit. As automações do GitHub (`.github/workflows/`) são sempre protegidas, em qualquer repositório. A Manus também é instruída a não criar notas de versão nem mudar o número da versão.
 
 O histórico de tarefas fica em `state/history.json`. O agente usa esse histórico para não pedir a mesma melhoria duas vezes.
 
 ## Observações
 - **Créditos:** a Manus libera 300 créditos grátis todo dia às 9h. O agente roda a cada 15 minutos e vai fazendo tarefas até os créditos acabarem. Uma tarefa costuma gastar algumas dezenas de créditos, mais em repositórios grandes. Para gastar menos por tarefa, diminua `max_context_bytes`. Confira no painel da Manus se as chamadas pela API usam esses créditos diários.
-- **Segurança:** os testes rodam o código gerado sem as chaves no ambiente, e caminhos fora do repositório são ignorados. Mesmo assim, revise todo PR antes do merge.
+- **Segurança:** os testes rodam o código gerado sem chaves, senhas ou tokens no ambiente, e caminhos fora do repositório são ignorados. Mesmo assim, revise todo PR antes do merge.
 - **Uma conta só:** o `max_keys` do `config.json` limita quantas chaves o agente usa, na ordem dos segredos. Hoje é `1`: ele usa só a primeira chave e ignora as outras. A conta grátis tem um teto de 1.500 créditos diários por mês, que zera no dia 1, e a Manus recomenda não manter várias contas.

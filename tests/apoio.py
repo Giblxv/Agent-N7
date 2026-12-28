@@ -1,0 +1,303 @@
+"""Manus e GitHub de mentira para os testes: nada sai da máquina e nenhum crédito é gasto.
+
+O agente roda de verdade (agent/run.py num processo separado), com git de verdade sobre um
+repositório local. Só as duas APIs são simuladas, e cada uma aceita falhas programadas.
+"""
+import collections
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ / "agent"))
+TOKEN = "token-de-mentira-123"
+REPO = "dono/projeto"
+
+
+def sh(*args, cwd=None, check=True, env=None):
+    r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, env=env)
+    if check and r.returncode:
+        raise AssertionError(f"{args}: {r.stdout}{r.stderr}")
+    return r.stdout
+
+
+class Servidor:
+    """HTTP local. `falhas[rota]` é uma fila: um número vira esse status, um par (status, corpo)
+    devolve o corpo, "cai" fecha a conexão sem resposta e None deixa passar."""
+
+    def __init__(self):
+        self.falhas = collections.defaultdict(collections.deque)
+        self.pedidos = []  # (método, rota, dados)
+        servidor = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _responde(self, status, corpo):
+                dados = corpo if isinstance(corpo, bytes) else json.dumps(corpo).encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(dados)))
+                self.end_headers()
+                self.wfile.write(dados)
+
+            def _trata(self):
+                url = urlsplit(self.path)
+                params = {k: v[0] for k, v in parse_qs(url.query).items()}
+                n = int(self.headers.get("Content-Length") or 0)
+                corpo = json.loads(self.rfile.read(n) or b"null") if n else None
+                servidor.pedidos.append((self.command, url.path, corpo if corpo is not None else params))
+                fila = servidor.falhas[url.path]
+                falha = fila.popleft() if fila else None
+                depois = isinstance(falha, tuple) and falha[0] == "depois"  # atende e só então falha
+                if falha is not None and not depois:
+                    return self._falha(falha)
+                status, resposta = servidor.atende(self.command, url.path, params, corpo, self.headers)
+                if depois:
+                    return self._falha(falha[1])
+                self._responde(status, resposta)
+
+            def _falha(self, falha):
+                if falha == "cai":
+                    self.close_connection = True
+                    self.connection.close()
+                    return
+                status, corpo = falha if isinstance(falha, tuple) else (falha, {"message": f"falha {falha}"})
+                self._responde(status, corpo)
+
+            do_GET = do_POST = do_PATCH = _trata
+
+        self.http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.http.daemon_threads = True
+        self.url = f"http://127.0.0.1:{self.http.server_port}"
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+
+    def conta(self, metodo, rota):
+        return sum(1 for m, r, _ in self.pedidos if (m, r) == (metodo, rota))
+
+    def fecha(self):
+        self.http.shutdown()
+        self.http.server_close()
+
+
+class Manus(Servidor):
+    def __init__(self):
+        super().__init__()
+        self.creditos = 300
+        self.custo = 50
+        self.extra_saldo = {}
+        self.tarefas = {}
+        self.respostas = collections.deque()  # o que cada tarefa nova vai entregar
+        self.arquivos = {}
+        self.skills = []
+
+    def entrega(self, texto="", arquivos=None, **opcoes):
+        """Programa a próxima tarefa. arquivos: {nome: bytes}. opcoes: status, consultas, mensagens."""
+        self.respostas.append({"texto": texto, "arquivos": arquivos or {}, **opcoes})
+
+    def _mensagens(self, tid, r):
+        if "mensagens" in r:
+            return r["mensagens"]
+        anexos = []
+        for nome, dados in r["arquivos"].items():
+            self.arquivos[f"/arquivo/{tid}/{nome}"] = dados
+            anexos.append({"type": "file", "filename": nome, "url": f"{self.url}/arquivo/{tid}/{nome}"})
+        return [{"type": "assistant_message", "assistant_message": {"content": r["texto"], "attachments": anexos}}]
+
+    def nova_tarefa(self, resposta, titulo="", criada=None):
+        tid = f"Tarefa{len(self.tarefas) + 1:016d}"
+        self.tarefas[tid] = {"r": resposta, "consultas": 0, "titulo": titulo, "parada": False,
+                             "criada": int(criada or time.time())}
+        return tid
+
+    def atende(self, metodo, rota, params, corpo, headers):
+        if rota.startswith("/arquivo/"):
+            return (200, self.arquivos[rota]) if rota in self.arquivos else (404, {})
+        if headers.get("x-manus-api-key") != "chave-de-mentira":
+            return 401, {"ok": False, "error": {"code": "unauthenticated", "message": "Invalid API key"}}
+        if rota == "/v2/usage.availableCredits":
+            return 200, {"ok": True, "total_credits": self.creditos, **self.extra_saldo}
+        if rota == "/v2/skill.list":
+            return 200, {"ok": True, "data": self.skills}
+        if rota == "/v2/task.create":
+            r = self.respostas.popleft() if self.respostas else {"texto": "", "arquivos": {}}
+            self.creditos -= self.custo
+            return 200, {"ok": True, "task_id": self.nova_tarefa(r, corpo.get("title", ""))}
+        if rota == "/v2/task.list":
+            return 200, {"ok": True, "data": [
+                {"id": t, "title": d["titulo"], "created_at": d["criada"], "status": "running"}
+                for t, d in reversed(list(self.tarefas.items()))]}
+        tid = params.get("task_id") or (corpo or {}).get("task_id")
+        d = self.tarefas.get(tid)
+        if not d:
+            return 404, {"ok": False, "error": {"code": "not_found", "message": "task not found"}}
+        if rota == "/v2/task.stop":
+            d["parada"] = True
+            return 200, {"ok": True}
+        if rota == "/v2/task.detail":
+            d["consultas"] += 1
+            status = "running" if d["consultas"] < d["r"].get("consultas", 2) else d["r"].get("status", "stopped")
+            if d["parada"]:
+                status = "stopped"
+            return 200, {"ok": True, "task": {"id": tid, "status": status, "credit_usage": self.custo,
+                                              "created_at": d["criada"]}}
+        if rota == "/v2/task.listMessages":
+            return 200, {"ok": True, "messages": self._mensagens(tid, d["r"]), "has_more": False}
+        return 404, {"ok": False, "error": {"code": "not_found", "message": rota}}
+
+
+class GitHubFalso(Servidor):
+    def __init__(self, bare):
+        super().__init__()
+        self.bare = bare
+        self.prs = []
+        self.comentarios = []
+        self.privado = False
+        self.checks = {}  # sha -> lista de check runs
+
+    def sha(self, ref):
+        return sh("git", "rev-parse", "--verify", "-q", ref, cwd=self.bare, check=False).strip()
+
+    def atende(self, metodo, rota, params, corpo, headers):
+        base = f"/repos/{REPO}"
+        if rota == base:
+            return 200, {"default_branch": "main", "private": self.privado}
+        if rota == f"{base}/pulls" and metodo == "GET":
+            achados = [p for p in self.prs
+                       if params.get("state", "open") in ("all", p["state"])
+                       and params.get("head", f"dono:{p['head']['ref']}") == f"dono:{p['head']['ref']}"]
+            for p in achados:
+                if p["state"] == "open":
+                    p["head"]["sha"] = self.sha(p["head"]["ref"])
+            return 200, achados[::-1][:int(params.get("per_page", 30))]
+        if rota == f"{base}/pulls":
+            return 201, self.abre_pr(corpo["head"], corpo["title"], corpo["base"], corpo["body"], corpo["draft"])
+        if rota.endswith("/comments"):
+            self.comentarios.append((int(rota.split("/")[-2]), corpo["body"]))
+            return 201, {}
+        if rota.endswith("/check-runs"):
+            return 200, {"check_runs": self.checks.get(rota.split("/")[-2], [])}
+        return 404, {"message": "Not Found"}
+
+    def abre_pr(self, head, title="PR", base="main", body="", draft=True):
+        n = len(self.prs) + 1
+        pr = {"number": n, "state": "open", "title": title, "body": body, "draft": draft, "merged_at": None,
+              "html_url": f"https://github.com/{REPO}/pull/{n}", "head": {"ref": head, "sha": self.sha(head)},
+              "base": {"ref": base}}
+        self.prs.append(pr)
+        return pr
+
+
+class Mundo:
+    """Uma cópia do agente numa pasta temporária, com config.json próprio, e os dois serviços falsos."""
+
+    def __init__(self, repo_cfg=None, arquivos=None, **cfg):
+        self.dir = Path(tempfile.mkdtemp(prefix="n7-teste-"))
+        self.n7 = self.dir / "n7"
+        shutil.copytree(RAIZ / "agent", self.n7 / "agent", ignore=shutil.ignore_patterns("__pycache__"))
+        self.cfg = {"repos": [{"repo": REPO, "mode": "continuous", "cycles_total": 1, **(repo_cfg or {})}],
+                    "max_failures_in_row": 1, **cfg}
+        self.bare = self.dir / "github" / "dono" / "projeto.git"
+        sh("git", "init", "-q", "--bare", "-b", "main", str(self.bare))
+        self.trabalho = self.dir / "autor"
+        sh("git", "clone", "-q", str(self.bare), str(self.trabalho))
+        sh("git", "checkout", "-q", "-B", "main", cwd=self.trabalho)
+        self.publica(arquivos or {"README.md": "# Projeto\n", "app.py": "def soma(a, b):\n    return a + b\n"})
+        self.manus = Manus()
+        self.github = GitHubFalso(self.bare)
+
+    def grava(self, arquivos):
+        for nome, conteudo in arquivos.items():
+            p = self.trabalho / nome
+            if conteudo is None:
+                p.unlink()
+                continue
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(conteudo if isinstance(conteudo, bytes) else conteudo.encode())
+
+    def publica(self, arquivos, branch="main", mensagem="mudança do dono"):
+        """Commit de outra pessoa, direto no GitHub falso."""
+        if branch != "main":
+            sh("git", "fetch", "-q", cwd=self.trabalho)
+            sh("git", "checkout", "-q", "-B", branch, f"origin/{branch}", cwd=self.trabalho)
+        self.grava(arquivos)
+        sh("git", "add", "-A", cwd=self.trabalho)
+        sh("git", "-c", "user.name=Dono", "-c", "user.email=d@x", "commit", "-q", "-m", mensagem, cwd=self.trabalho)
+        sh("git", "push", "-q", "origin", branch, cwd=self.trabalho)
+        sh("git", "checkout", "-q", "main", cwd=self.trabalho)
+
+    def patch(self, arquivos, base="main"):
+        """O diff (bytes) que leva `base` até `arquivos`, como a Manus faria."""
+        sh("git", "fetch", "-q", cwd=self.trabalho)
+        sh("git", "checkout", "-q", "--detach", f"origin/{base}", cwd=self.trabalho)
+        self.grava(arquivos)
+        sh("git", "add", "-A", cwd=self.trabalho)
+        d = subprocess.run(["git", "diff", "--cached", "--binary"], cwd=self.trabalho, capture_output=True).stdout
+        sh("git", "reset", "-q", "--hard", cwd=self.trabalho)
+        sh("git", "checkout", "-q", "main", cwd=self.trabalho)
+        return d
+
+    def entrega_patch(self, arquivos, base="main", titulo="Melhoria", nome="changes.patch", **opcoes):
+        meta = {"title": titulo, "area": "área", "plan": ["a", "b"], "summary": "resumo", "tests": "ok",
+                "next_ideas": ["ideia"]}
+        self.manus.entrega("```json\n" + json.dumps(meta, ensure_ascii=False) + "\n```",
+                           {nome: self.patch(arquivos, base)}, **opcoes)
+
+    @property
+    def estado_path(self):
+        return self.n7 / "state" / "history.json"
+
+    def estado(self):
+        return json.loads(self.estado_path.read_text())
+
+    def grava_estado(self, estado):
+        self.estado_path.parent.mkdir(exist_ok=True)
+        self.estado_path.write_text(estado if isinstance(estado, str) else json.dumps(estado))
+
+    def ambiente(self, **extra):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("MANUS_", "GITHUB_", "GH_"))}
+        env.update({
+            "HOME": str(self.dir), "GIT_CONFIG_NOSYSTEM": "1",
+            "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
+            "MANUS_API_KEYS": "chave-de-mentira", "GH_TOKEN": TOKEN,
+            "MANUS_BASE_URL": self.manus.url, "GITHUB_API_URL": self.github.url,
+            "MANUS_POLL_SECONDS": "0.02", "AGENT_RETRY_SECONDS": "0.01",
+            # O git troca o endereço do GitHub pelo repositório local.
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": f"url.{self.dir}/github/.insteadOf",
+            "GIT_CONFIG_VALUE_0": f"https://x-access-token:{TOKEN}@github.com/",
+            "GIT_CONFIG_KEY_1": f"url.{self.dir}/github/.insteadOf",
+            "GIT_CONFIG_VALUE_1": "https://github.com/",
+        })
+        env.update(extra)
+        return env
+
+    def roda(self, programa="run.py", **env):
+        (self.n7 / "config.json").write_text(json.dumps(self.cfg))
+        r = subprocess.run([sys.executable, f"agent/{programa}"], cwd=self.n7, env=self.ambiente(**env),
+                           capture_output=True, text=True, timeout=120)
+        self.saida = r.stdout + r.stderr
+        self.codigo = r.returncode
+        return self.saida
+
+    def ultimo(self):
+        return self.estado()["runs"][-1]
+
+    def arquivo(self, nome, branch="manus/evolucao"):
+        return subprocess.run(["git", "show", f"{branch}:{nome}"], cwd=self.bare, capture_output=True).stdout
+
+    def commits(self, branch="manus/evolucao"):
+        return sh("git", "log", "--format=%s", branch, cwd=self.bare, check=False).splitlines()
+
+    def fecha(self):
+        self.manus.fecha()
+        self.github.fecha()
+        shutil.rmtree(self.dir, ignore_errors=True)
