@@ -8,6 +8,7 @@ from apoio import REPO, TOKEN, Mundo, sh
 
 NOVO = "def soma(a, b):\n    \"\"\"Soma.\"\"\"\n    return a + b\n"
 CRIAR, DETALHE, MENSAGENS = "/v2/task.create", "/v2/task.detail", "/v2/task.listMessages"
+MENSAGEM = "/v2/task.sendMessage"
 PULLS = f"/repos/{REPO}/pulls"
 
 
@@ -216,6 +217,139 @@ class Retomada(Base):
         self.confere_commit(m)
 
 
+class SegundaChance(Base):
+    def test_patch_que_falta_e_pedido_na_mesma_tarefa(self):
+        m = self.mundo()
+        m.manus.entrega('```json\n{"title": "Sem anexo"}\n```')
+        m.entrega_patch({"app.py": NOVO}, correcao=True)
+        m.roda()
+        self.confere_commit(m)
+        self.assertEqual(m.ultimo()["corrigido"], "sem patch")
+        self.assertEqual((m.manus.conta("POST", CRIAR), m.manus.conta("POST", MENSAGEM)), (1, 1))
+
+    def test_erro_dos_testes_vai_para_a_manus(self):
+        m = self.mundo({"test_command": f"{sys.executable} -c 'import app; assert app.soma(1, 2) == 3, \"soma errada\"'"})
+        m.entrega_patch({"app.py": "def soma(a, b):\n    return a - b\n"})
+        m.entrega_patch({"app.py": NOVO}, correcao=True)
+        m.roda()
+        self.confere_commit(m)
+        pedido = next(p for _, rota, p in m.manus.pedidos if rota == MENSAGEM)["message"]["content"]
+        self.assertIn("soma errada", pedido)
+
+    def test_so_uma_correcao_e_o_patch_recusado_fica_guardado(self):
+        m = self.mundo()
+        ruim = m.patch({"app.py": NOVO}).replace(b"a + b", b"outra coisa")
+        m.entrega_patch({}, patch=ruim)
+        m.entrega_patch({}, patch=ruim, correcao=True)
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "patch não aplicou", m.saida)
+        self.assertEqual(m.manus.conta("POST", MENSAGEM), 1)
+        self.assertEqual((m.n7 / "saida" / "ciclo-1-recusado.patch").read_bytes(), ruim)
+
+    def test_repositorio_privado_nao_vaza_patch(self):
+        m = self.mundo({"second_chance": False})
+        m.github.privado = True
+        m.entrega_patch({"app.py": "def (\n"})
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "erro de sintaxe", m.saida)
+        self.assertEqual(m.manus.conta("POST", MENSAGEM), 0)
+        self.assertFalse((m.n7 / "saida").exists())
+
+    def test_sem_creditos_nao_pede_correcao(self):
+        m = self.mundo()
+        m.manus.creditos, m.manus.custo = 50, 50
+        m.manus.entrega("nada")
+        m.roda()
+        self.assertEqual(m.manus.conta("POST", MENSAGEM), 0)
+        self.assertEqual(m.ultimo()["result"], "sem patch", m.saida)
+
+
+class Tarefa(Base):
+    def pedido(self, m):
+        return next(p for _, rota, p in m.manus.pedidos if rota == CRIAR)
+
+    def test_historico_nao_salvo_nao_paga_de_novo(self):
+        m = self.mundo()
+        m.entrega_patch({"app.py": NOVO})
+        m.manus.nova_tarefa(m.manus.respostas.popleft(), "Agent-N7: projeto, ciclo 1")
+        m.roda()
+        self.confere_commit(m)
+        self.assertEqual(m.manus.conta("POST", CRIAR), 0)
+
+    def test_tarefa_antiga_ou_ja_contada_nao_e_reaproveitada(self):
+        m = self.mundo()
+        m.manus.nova_tarefa({"texto": "", "arquivos": {}}, "Agent-N7: projeto, ciclo 1", time.time() - 5 * 86400)
+        m.entrega_patch({"app.py": NOVO})
+        m.roda()
+        self.confere_commit(m)
+        self.assertEqual(m.manus.conta("POST", CRIAR), 1)
+
+    def test_roda_sem_os_conectores_da_conta(self):
+        m = self.mundo()
+        m.entrega_patch({"app.py": NOVO})
+        m.roda()
+        self.assertIs(self.pedido(m)["clear_connectors"], True)
+
+    def test_ci_quebrado_vira_prioridade(self):
+        m = self.mundo()
+        sh("git", "push", "-q", "origin", "main:manus/evolucao", cwd=m.trabalho)
+        m.publica({"b.py": "b = 1\n"}, "manus/evolucao")
+        m.publica({"c.py": "c = 1\n"})  # a main andou: o ciclo começa com um merge, que ainda não tem CI
+        m.github.abre_pr("manus/evolucao")
+        m.github.checks = {m.github.sha("manus/evolucao"): [{"name": "testes", "conclusion": "failure"},
+                                              {"name": "lento", "conclusion": None},
+                                              {"name": "antigo", "conclusion": "failure"}],
+                           m.github.sha("main"): [{"name": "antigo", "conclusion": "failure"}]}
+        m.entrega_patch({"app.py": NOVO})
+        m.roda()
+        texto = self.pedido(m)["message"]["content"][0]["text"]
+        self.assertIn("QUEBRADO por ciclos anteriores (testes)", texto)
+
+    def test_foco_e_ciclos_do_run_workflow(self):
+        m = self.mundo({"cycles_total": 0, "focus": "de sempre"})
+        m.entrega_patch({"app.py": NOVO})
+        m.entrega_patch({"b.py": "b = 1\n"})
+        m.roda(AGENT_FOCUS="só o painel", AGENT_MAX_CYCLES="1")
+        self.confere_commit(m)
+        self.assertEqual(m.manus.conta("POST", CRIAR), 1)
+        texto = self.pedido(m)["message"]["content"][0]["text"]
+        self.assertIn("só o painel", texto)
+        self.assertNotIn("de sempre", texto)
+
+    def test_texto_do_ciclo_nao_notifica_nem_fecha_issue(self):
+        m = self.mundo()
+        m.entrega_patch({"app.py": NOVO}, titulo="Fixes #12 com @fulano")
+        m.roda()
+        self.confere_commit(m)
+        for texto in (m.commits()[0], m.github.comentarios[0][1], m.github.prs[0]["body"]):
+            self.assertNotIn("Fixes #12", texto)
+            self.assertNotIn("@fulano", texto)
+            self.assertIn("fulano", texto)
+
+    def test_descricao_do_pr_lista_os_ciclos_e_preserva_o_resto(self):
+        m = self.mundo({"cycles_total": 2})
+        m.entrega_patch({"app.py": NOVO}, titulo="Primeira")
+        m.entrega_patch({"b.py": "b = 1\n"}, titulo="Segunda")
+        m.roda()
+        corpo = m.github.prs[0]["body"]
+        self.assertIn("O que já entrou neste PR (2)", corpo)
+        self.assertEqual((corpo.count("Primeira"), corpo.count("Segunda")), (1, 1))
+        self.assertIn("Faça o merge quando quiser", corpo)
+
+    def test_work_branch_igual_a_main_e_recusado(self):
+        m = self.mundo({"work_branch": "main"})
+        m.roda()
+        self.assertIn("nada vai direto para o branch principal", m.saida)
+        self.assertEqual(m.commits("main"), ["mudança do dono"])
+        self.assertEqual(m.manus.conta("POST", CRIAR), 0)
+
+    def test_chave_recusada_e_dita_como_recusada(self):
+        m = self.mundo()
+        m.roda(MANUS_API_KEYS="chave-que-nao-existe")
+        self.assertIn("a Manus recusou a chave", m.saida)
+        self.assertIn("recusou a chave", (m.n7 / "state" / "PAINEL.md").read_text())
+
+
 class Protecao(Base):
     def test_caminhos_protegidos_voltam_ao_original(self):
         original = {"README.md": "# x\n", "app.py": "a = 1\n", "docs/versões/ação.md": "original\n",
@@ -242,6 +376,28 @@ class Protecao(Base):
         for sobra in ("relatorio.txt", "__pycache__/app.pyc", "changes.patch"):
             self.assertEqual(m.arquivo(sobra), b"", sobra)
         self.assertEqual(m.arquivo("README.md"), b"# Projeto\n")
+
+    def test_patch_que_apaga_o_projeto_e_descartado(self):
+        m = self.mundo(arquivos={f"m{i}.py": "x = 1\n" for i in range(12)})
+        m.entrega_patch({f"m{i}.py": None for i in range(8)})
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "apaga demais", m.saida)
+        self.assertEqual(m.arquivo("m0.py"), b"x = 1\n")
+
+    def test_mover_muitos_arquivos_nao_e_apagar(self):
+        m = self.mundo(arquivos={f"m{i}.py": f"x = {i}\n" for i in range(12)})
+        m.entrega_patch({**{f"m{i}.py": None for i in range(12)}, **{f"src/m{i}.py": f"x = {i}\n" for i in range(12)}})
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "commit", m.saida)
+
+    def test_patch_que_perdeu_o_fim_de_linha_do_windows(self):
+        m = self.mundo(arquivos={"win.py": b"a = 1\r\nb = 2\r\nc = 3\r\n", "nix.py": b"a = 1\n"})
+        patch = m.patch({"win.py": b"a = 1\r\nb = 5\r\nd = 4\r\nc = 3\r\n", "nix.py": b"a = 2\n"})
+        m.entrega_patch({}, patch=patch.replace(b"\r\n", b"\n"))
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "commit", m.saida)
+        self.assertEqual(m.arquivo("win.py"), b"a = 1\r\nb = 5\r\nd = 4\r\nc = 3\r\n")
+        self.assertEqual(m.arquivo("nix.py"), b"a = 2\n")
 
     def test_arquivo_fora_de_utf8_nao_e_corrompido(self):
         antigo, novo = "título=ação\nfim=1\n".encode("latin-1"), "título=ação\nfim=2\n".encode("latin-1")
@@ -312,6 +468,35 @@ class UmPorVez(Base):
         self.assertEqual(m.arquivo("app.py", ramo), b"a = 2\n")
         self.assertEqual(m.arquivo("fixo.txt", ramo), b"1\n")
         self.assertNotIn("fixo.txt", m.github.prs[0]["body"])
+
+    def entrega(self, m, valor):
+        m.manus.entrega("```json\n" + json.dumps({"title": f"T{valor}", "files": [
+            {"path": "app.py", "content": f"a = {valor}\n"}]}) + "\n```")
+
+    def test_cada_repositorio_uma_vez_por_dia(self):
+        m = self.mundo({"mode": "pr"})
+        self.entrega(m, 2)
+        self.entrega(m, 3)
+        m.roda()
+        m.roda()
+        self.assertEqual(m.manus.conta("POST", CRIAR), 1, m.saida)
+        estado = m.estado()
+        estado["runs"][0]["date"] = "2026-01-01T10:00:00"  # registro antigo, sem fuso
+        m.grava_estado(estado)
+        m.roda()
+        self.assertEqual(m.manus.conta("POST", CRIAR), 2, m.saida)
+
+    def test_retoma_a_tarefa_na_execucao_seguinte(self):
+        m = self.mundo({"mode": "pr"}, max_run_minutes=0.01)
+        self.entrega(m, 2)
+        m.manus.respostas[0]["consultas"] = 10**6
+        m.roda()
+        self.assertIn("pendente", m.estado(), m.saida)
+        m.manus.tarefas["Tarefa0000000000000001"]["r"]["consultas"] = 0
+        m.cfg["max_run_minutes"] = 5
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "pr aberto", m.saida)
+        self.assertEqual((len(m.github.prs), m.manus.conta("POST", CRIAR)), (1, 1))
 
 
 if __name__ == "__main__":

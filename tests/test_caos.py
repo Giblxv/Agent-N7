@@ -14,8 +14,9 @@ from apoio import REPO, TOKEN, Mundo
 
 RODADAS = int(os.environ.get("CAOS", 6))
 ROTAS_MANUS = ["/v2/usage.availableCredits", "/v2/task.create", "/v2/task.detail", "/v2/task.listMessages",
-               "/v2/task.list", "/arquivo/Tarefa0000000000000001/changes.patch"]
-ROTAS_GITHUB = [f"/repos/{REPO}", f"/repos/{REPO}/pulls", f"/repos/{REPO}/issues/1/comments"]
+               "/v2/task.list", "/v2/task.sendMessage", "/arquivo/Tarefa0000000000000001/changes.patch"]
+ROTAS_GITHUB = [f"/repos/{REPO}", f"/repos/{REPO}/pulls", f"/repos/{REPO}/issues/1/comments",
+                f"/repos/{REPO}/pulls/1"]
 
 
 class Caos(unittest.TestCase):
@@ -45,6 +46,25 @@ class Caos(unittest.TestCase):
                     if m.estado()["runs"] and m.ultimo()["result"] == "commit":
                         self.assertEqual(m.arquivo("app.py"), f"x = {semente}\n".encode())
                         self.assertEqual(len(m.github.prs), 1)
+                finally:
+                    m.fecha()
+
+    def test_correcao_com_quedas_sorteadas(self):
+        """A primeira entrega não serve: a correção tem de sobreviver às mesmas quedas."""
+        for semente in range(RODADAS):
+            with self.subTest(semente=semente):
+                r = random.Random(1000 + semente)
+                m = Mundo()
+                try:
+                    m.manus.entrega("esqueci o patch")
+                    m.entrega_patch({"app.py": f"x = {semente}\n"}, correcao=True)
+                    for rota in ROTAS_MANUS:
+                        for _ in range(8):
+                            m.manus.falhas[rota].append(r.choice([None, None, None, "cai", 500]))
+                    m.roda()
+                    self.confere(m, semente)
+                    self.assertLessEqual(m.manus.conta("POST", "/v2/task.sendMessage"), 1, m.saida)
+                    self.assertIn(m.ultimo()["result"].split(":")[0], ("commit", "sem patch", "erro manus"), m.saida)
                 finally:
                     m.fecha()
 

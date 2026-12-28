@@ -1,0 +1,146 @@
+"""O que o dono vê e mexe: painel, resumo da execução, config.json, diagnóstico e gravação do histórico."""
+import datetime as dt
+import subprocess
+import unittest
+
+from apoio import RAIZ, REPO, Mundo, sh
+import painel
+import registro
+import settings
+
+
+class Base(unittest.TestCase):
+    def mundo(self, *a, **k):
+        m = Mundo(*a, **k)
+        self.addCleanup(m.fecha)
+        return m
+
+
+class Painel(Base):
+    def test_painel_e_resumo_depois_de_um_ciclo(self):
+        m = self.mundo()
+        m.entrega_patch({"app.py": "x = 1\n"}, titulo="Título | com barra <b>")
+        resumo = m.dir / "resumo.md"
+        m.roda(GITHUB_STEP_SUMMARY=str(resumo))
+        texto = (m.n7 / "state" / "PAINEL.md").read_text()
+        self.assertIn("🟢 Trabalhando", texto)
+        self.assertIn("1 de 1 tarefas recentes", texto)
+        self.assertIn("**Custo médio:** 50 créditos", texto)
+        self.assertIn("[Título / com barra ‹b>](https://github.com/dono/projeto/pull/1)", texto)
+        self.assertIn("✅ entrou no PR", resumo.read_text())
+        # Sem novidade, o painel não muda: o histórico não ganha um commit à toa.
+        m.roda()
+        self.assertEqual((m.n7 / "state" / "PAINEL.md").read_text(), texto)
+
+    def test_resumo_so_conta_esta_execucao_mesmo_com_historico_cheio(self):
+        m = self.mundo({"cycles_total": 0})
+        m.manus.custo = 280
+        m.grava_estado({"cycles": {REPO: 300}, "runs": [
+            {"repo": REPO, "cycle": i, "result": "commit", "title": f"velho {i}", "date": "2026-01-01T00:00:00"}
+            for i in range(101, 301)]})
+        m.entrega_patch({"app.py": "x = 1\n"}, titulo="Novo")
+        resumo = m.dir / "resumo.md"
+        m.roda(GITHUB_STEP_SUMMARY=str(resumo))
+        self.assertIn("Novo", resumo.read_text())
+        self.assertNotIn("velho", resumo.read_text())
+
+    def test_situacoes(self):
+        futuro = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=5)).isoformat()
+        for estado, cfg, trecho in (
+                ({}, {"pausado": True}, "Pausado por você"),
+                ({"pendente": {"inicio": 1767225600}}, {}, "andamento na Manus desde 31/12 às 21h"),
+                ({"sem_creditos_ate": futuro}, {}, "sem créditos"),
+                ({"sem_creditos_ate": futuro, "motivo_pausa": "a Manus recusou a chave"}, {}, "recusou")):
+            self.assertIn(trecho, painel.situation(estado, cfg))
+
+
+class Segredos(unittest.TestCase):
+    def test_somem_de_qualquer_texto(self):
+        registro.protect("chave-super-secreta", "", None)
+        self.addCleanup(registro._secrets.discard, "chave-super-secreta")
+        self.assertEqual(registro.clean("erro: chave-super-secreta recusada"), "erro: *** recusada")
+        self.assertEqual(registro.clean("sem nada"), "sem nada")
+
+
+class Config(Base):
+    def roda_com(self, texto):
+        m = self.mundo()
+        (m.n7 / "config.json").write_text(texto)
+        r = subprocess.run(["python3", "agent/run.py"], cwd=m.n7, env=m.ambiente(), capture_output=True, text=True)
+        self.assertNotIn("Traceback", r.stderr)
+        proxima = subprocess.run(["python3", "agent/next_run.py"], cwd=m.n7, env=m.ambiente(), capture_output=True,
+                                 text=True)
+        self.assertTrue(proxima.stdout.strip().isdigit(), proxima.stderr)
+        return r.returncode, r.stdout + r.stderr
+
+    def test_erros_explicados(self):
+        for texto, trecho in {
+            '{"repos": ["a/b"],\n}': "não é um JSON válido (linha",
+            '{"repo": []}': 'falta a lista "repos"',
+            '{"repos": ["sem-dono"]}': "repositório inválido",
+            '{"repos": [{"repo": "a/b", "cycles_total": "250"}]}': '"cycles_total" precisa ser um número',
+            '{"repos": ["a/b"], "pausado": "sim"}': "precisa ser true ou false",
+        }.items():
+            codigo, saida = self.roda_com(texto)
+            self.assertEqual(codigo, 1, texto)
+            self.assertIn(trecho, saida)
+
+    def test_opcao_digitada_errado_gera_aviso(self):
+        m = self.mundo(max_kes=1)
+        m.roda(DRY_RUN="true")
+        self.assertIn('Você quis dizer "max_keys"?', m.saida)
+
+    def test_config_de_verdade_e_valida(self):
+        cfg = settings.load_config()
+        self.assertEqual(cfg["max_keys"], 1)  # escolha do dono: uma conta só
+        self.assertEqual(settings.repos(cfg)[0]["draft_prs"], True)
+
+
+class Diagnostico(Base):
+    def test_usa_so_as_chaves_permitidas_e_nao_repete(self):
+        m = self.mundo(max_keys=1)
+        m.grava_estado({"runs": [{"task": "NaoExiste"}]})
+        m.roda("diagnose.py", MANUS_API_KEYS="chave-de-mentira,outra-chave")
+        self.assertIn("Chave #1: 300 créditos", m.saida)
+        self.assertNotIn("Chave #2", m.saida)
+        self.assertEqual(m.manus.conta("GET", "/v2/task.detail"), 1)
+        self.assertEqual(m.manus.conta("POST", "/v2/task.create"), 0)
+
+
+class SalvarEstado(Base):
+    def setUp(self):
+        self.m = self.mundo()
+        self.pasta = self.m.dir / "runner"
+        self.m.publica({"state/history.json": "velho"})
+        sh("git", "clone", "-q", "--depth", "1", f"file://{self.m.bare}", str(self.pasta))
+        (self.pasta / "state" / "history.json").write_text("novo")
+
+    def salva(self):
+        r = subprocess.run(["bash", str(RAIZ / "agent" / "salvar_estado.sh"), f"file://{self.m.bare}"],
+                           cwd=self.pasta, env=self.m.ambiente(ESPERA="0"), capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+    def test_vence_conflito_e_preserva_o_resto_da_main(self):
+        self.m.publica({"state/history.json": "de outra execução", "config.json": "mudado pelo dono"})
+        codigo, saida = self.salva()
+        self.assertEqual(codigo, 0, saida)
+        self.assertEqual(self.m.arquivo("state/history.json", "main"), b"novo")
+        self.assertEqual(self.m.arquivo("config.json", "main"), b"mudado pelo dono")
+
+    def test_insiste_quando_o_envio_e_recusado(self):
+        gancho = self.m.bare / "hooks" / "pre-receive"
+        gancho.write_text("#!/bin/sh\n[ -e ja ] && exit 0\ntouch ja\nexit 1\n")
+        gancho.chmod(0o755)
+        codigo, saida = self.salva()
+        self.assertEqual(codigo, 0, saida)
+        self.assertEqual(self.m.arquivo("state/history.json", "main"), b"novo")
+
+    def test_sem_mudanca_nao_cria_commit(self):
+        (self.pasta / "state" / "history.json").write_text("velho")
+        antes = self.m.commits("main")
+        self.assertEqual(self.salva()[0], 0)
+        self.assertEqual(self.m.commits("main"), antes)
+
+
+if __name__ == "__main__":
+    unittest.main()

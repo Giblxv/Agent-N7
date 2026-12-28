@@ -8,10 +8,11 @@ from pathlib import Path
 from unittest import mock
 
 import apoio  # noqa: F401  (põe agent/ no caminho de importação)
-import continuous
 import manus
+import resposta
 import workspace
-from github import git, git_network, mask
+from github import git, git_network
+from registro import clean
 
 DIFF_MD = """diff --git a/LEIA.md b/LEIA.md
 --- a/LEIA.md
@@ -29,27 +30,27 @@ DIFF_MD = """diff --git a/LEIA.md b/LEIA.md
 class Resposta(unittest.TestCase):
     def test_patch_com_bloco_de_codigo_dentro_chega_inteiro(self):
         texto = "Pronto!\n```json\n{\"title\": \"x\"}\n```\n\n```diff\n" + DIFF_MD + "```\nAté mais."
-        self.assertEqual(continuous._find_patch(texto), DIFF_MD)
-        self.assertEqual(continuous._find_patch("Segue:\n" + DIFF_MD), DIFF_MD)
+        self.assertEqual(resposta._find_patch(texto), DIFF_MD)
+        self.assertEqual(resposta._find_patch("Segue:\n" + DIFF_MD), DIFF_MD)
 
     def test_texto_sem_patch(self):
-        self.assertIsNone(continuous._find_patch("não consegui rodar diff --git desta vez\n```\nls\n```"))
+        self.assertIsNone(resposta._find_patch("não consegui rodar diff --git desta vez\n```\nls\n```"))
 
     def test_vale_o_ultimo_patch_entregue(self):
         arquivos = {"u1": b"diff --git a/a b/a\nrascunho\n", "u2": b"diff --git a/a b/a\nfinal\n", "u3": b"nada"}
         tarefa = {"messages": [{"type": "assistant_message", "assistant_message": {
             "content": "ok", "attachments": [{"filename": n, "url": "http://x/" + u}]}}
             for n, u in (("changes.patch", "u1"), ("changes.patch", "u2"), ("notas.md", "u3"))]}
-        with mock.patch.object(continuous, "download", lambda url: arquivos[url.rsplit("/", 1)[1]]):
-            _, patch = continuous.parse_cycle(tarefa)
+        with mock.patch.object(resposta, "download", lambda url: arquivos[url.rsplit("/", 1)[1]]):
+            _, patch = resposta.parse_cycle(tarefa)
         self.assertIn("final", patch)
 
     def test_campos_em_formato_inesperado(self):
-        meta = continuous.clean_meta({"title": None, "area": ["a", "b"], "plan": "um\ndois", "tests": 3,
+        meta = resposta.clean_meta({"title": None, "area": ["a", "b"], "plan": "um\ndois", "tests": 3,
                                       "next_ideas": "só uma", "summary": {"x": 1}})
         self.assertEqual((meta["title"], meta["area"], meta["plan"], meta["next_ideas"], meta["tests"]),
                          ("", "a, b", ["um", "dois"], ["só uma"], "3"))
-        self.assertEqual(continuous.clean_meta({"plan": 7, "next_ideas": None})["plan"], [])
+        self.assertEqual(resposta.clean_meta({"plan": 7, "next_ideas": None})["plan"], [])
 
 
 class ErrosDaManus(unittest.TestCase):
@@ -155,7 +156,7 @@ class Git(unittest.TestCase):
         with self.assertRaises(RuntimeError) as e:
             git(["clone", "https://x-access-token:segredo@127.0.0.1:1/a/b.git", "/tmp/nao-existe-n7"])
         self.assertNotIn("segredo", str(e.exception))
-        self.assertIn("***", mask("https://x-access-token:segredo@github.com"))
+        self.assertIn("***", clean("https://x-access-token:segredo@github.com"))
 
 
 if __name__ == "__main__":

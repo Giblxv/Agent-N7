@@ -98,10 +98,15 @@ class Manus(Servidor):
         self.respostas = collections.deque()  # o que cada tarefa nova vai entregar
         self.arquivos = {}
         self.skills = []
+        self.correcoes = collections.deque()  # respostas aos pedidos de correção
 
     def entrega(self, texto="", arquivos=None, **opcoes):
         """Programa a próxima tarefa. arquivos: {nome: bytes}. opcoes: status, consultas, mensagens."""
         self.respostas.append({"texto": texto, "arquivos": arquivos or {}, **opcoes})
+
+    def corrige(self, texto="", arquivos=None):
+        """Programa a resposta ao próximo pedido de correção (sendMessage)."""
+        self.correcoes.append({"texto": texto, "arquivos": arquivos or {}})
 
     def _mensagens(self, tid, r):
         if "mensagens" in r:
@@ -142,6 +147,19 @@ class Manus(Servidor):
         if rota == "/v2/task.stop":
             d["parada"] = True
             return 200, {"ok": True}
+        if rota == "/v2/task.sendMessage":
+            d.setdefault("extra", []).append({"type": "user_message", "user_message": corpo["message"]})
+            d["parada"], d["volta"] = False, 0
+            self.creditos -= 10
+            return 200, {"ok": True}
+        if rota == "/v2/task.detail" and "volta" in d:
+            # Como na Manus de verdade, o status demora a sair de "stopped" depois da mensagem.
+            d["volta"] += 1
+            if d["volta"] == 4 and self.correcoes:
+                d["extra"] += self._mensagens(tid + "b", self.correcoes.popleft())
+            status = "running" if d["volta"] in (2, 3) else "stopped"
+            return 200, {"ok": True, "task": {"id": tid, "status": status, "credit_usage": self.custo + 10,
+                                              "created_at": d["criada"]}}
         if rota == "/v2/task.detail":
             d["consultas"] += 1
             status = "running" if d["consultas"] < d["r"].get("consultas", 2) else d["r"].get("status", "stopped")
@@ -150,7 +168,8 @@ class Manus(Servidor):
             return 200, {"ok": True, "task": {"id": tid, "status": status, "credit_usage": self.custo,
                                               "created_at": d["criada"]}}
         if rota == "/v2/task.listMessages":
-            return 200, {"ok": True, "messages": self._mensagens(tid, d["r"]), "has_more": False}
+            return 200, {"ok": True, "messages": self._mensagens(tid, d["r"]) + d.get("extra", []),
+                         "has_more": False}
         return 404, {"ok": False, "error": {"code": "not_found", "message": rota}}
 
 
@@ -180,6 +199,10 @@ class GitHubFalso(Servidor):
             return 200, achados[::-1][:int(params.get("per_page", 30))]
         if rota == f"{base}/pulls":
             return 201, self.abre_pr(corpo["head"], corpo["title"], corpo["base"], corpo["body"], corpo["draft"])
+        if metodo == "PATCH" and rota.startswith(f"{base}/pulls/"):
+            pr = self.prs[int(rota.rsplit("/", 1)[1]) - 1]
+            pr.update(corpo)
+            return 200, pr
         if rota.endswith("/comments"):
             self.comentarios.append((int(rota.split("/")[-2]), corpo["body"]))
             return 201, {}
@@ -245,11 +268,13 @@ class Mundo:
         sh("git", "checkout", "-q", "main", cwd=self.trabalho)
         return d
 
-    def entrega_patch(self, arquivos, base="main", titulo="Melhoria", nome="changes.patch", **opcoes):
+    def entrega_patch(self, arquivos, base="main", titulo="Melhoria", nome="changes.patch", patch=None, **opcoes):
+        """Programa a próxima tarefa (ou, com correcao=True, a resposta ao pedido de correção)."""
         meta = {"title": titulo, "area": "área", "plan": ["a", "b"], "summary": "resumo", "tests": "ok",
                 "next_ideas": ["ideia"]}
-        self.manus.entrega("```json\n" + json.dumps(meta, ensure_ascii=False) + "\n```",
-                           {nome: self.patch(arquivos, base)}, **opcoes)
+        entrega = self.manus.corrige if opcoes.pop("correcao", False) else self.manus.entrega
+        entrega("```json\n" + json.dumps(meta, ensure_ascii=False) + "\n```",
+                {nome: self.patch(arquivos, base) if patch is None else patch}, **opcoes)
 
     @property
     def estado_path(self):
