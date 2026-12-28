@@ -89,6 +89,8 @@ class ManusClient:
         self.enable_names = enable_skills
         self._skills = None  # cache de skill.list
         self.skills_used = []  # nomes das skills mandadas na última tarefa
+        self.skills_missing = []  # configuradas que não existem nesta conta
+        self.balance = None  # último saldo consultado
         self.rejected = False  # a Manus recusou a chave (inválida ou sem permissão)
         self.next_refresh = 0  # quando os créditos renovam (segundos desde 1970), se a Manus informou
 
@@ -142,7 +144,8 @@ class ManusClient:
         except (TypeError, ValueError):
             self.next_refresh = 0
         total = res.get("total_credits")
-        return total if isinstance(total, int) else None
+        self.balance = total if isinstance(total, int) else None
+        return self.balance
 
     def check_credits(self):
         """Levanta CreditsExhausted se o saldo é conhecido e não paga uma tarefa. Chame antes de clonar."""
@@ -194,12 +197,15 @@ class ManusClient:
                 if sk.get(k):
                     index.setdefault(_norm(sk[k]), (sid, str(sk[k])))
         force, enable, used = [], [], []
+        self.skills_missing = []
         for names, out in ((self.force_names, force), (self.enable_names, enable)):
             for n in names:
                 hit = index.get(_norm(n))
                 if hit and hit[0] not in force + enable:
                     out.append(hit[0])
                     used.append(hit[1])
+                elif not hit:
+                    self.skills_missing.append(n)
         return force, enable, used
 
     def create_task(self, prompt, attachments=None, title=None, connectors=False):
@@ -343,6 +349,7 @@ class ManusClient:
                           + ("passou do tempo" if late else "ela ficou esperando uma resposta"))
                     self.stop_task(task_id)
                     task["messages"] = self.list_messages(task_id)
+                    task["parada_pelo_agente"] = True
                     return task
                 last_error = None
                 if now - beat > 300:
@@ -354,8 +361,6 @@ class ManusClient:
                 last_error = e
                 if now - created > timeout_s + 1800:
                     raise ManusError(f"Tempo esgotado esperando a tarefa {task_id}: {e}")
-            except KeyRejected as e:
-                raise ManusError(str(e))  # não é falta de créditos: refazer com outra chave pagaria de novo
             except CreditsExhausted:
                 raise
             except ManusError as e:
@@ -373,6 +378,8 @@ def _answered(messages):
 
 def stopped_by_user(task):
     """O dono parou a tarefa no site ou no app da Manus?"""
+    if task.get("parada_pelo_agente"):
+        return False
     kinds = [m.get("type") for m in task.get("messages") or [] if m.get("type") != "status_update"]
     return bool(kinds) and kinds[-1] == "user_stop"
 

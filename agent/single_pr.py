@@ -13,8 +13,8 @@ from github import GitHubDenied, git, git_network
 from manus import CreditsExhausted, download, extract_outputs, file_attachment
 from registro import BRASILIA, clean, log, when
 from resposta import quiet
-from workspace import (build_context, check_content, check_syntax, deletes_too_much, find_json, run_tests,
-                       stage_changes, write_files)
+from workspace import (build_context, check_content, check_syntax, deletes_tests, find_json, run_tests,
+                       stage_changes, too_big, write_files)
 
 PROMPT = """Você é um engenheiro de software sênior revisando o repositório GitHub "{repo}".
 O arquivo anexo "repo_context.txt" contém a árvore de arquivos e o código-fonte.
@@ -126,9 +126,13 @@ def deliver(repo_cfg, pending, task, github, state):
         problems = check_syntax(repo_dir, files)
         if problems:
             raise pendente.Refused("erro de sintaxe", "; ".join(problems[:10]), rec)
-        wipe = deletes_too_much(repo_dir)
+        wipe = too_big(repo_dir)
         if wipe:
-            raise pendente.Refused("apaga demais", wipe, rec)
+            raise pendente.Refused("mudança grande demais", wipe, rec)
+
+        lost_tests = deletes_tests(repo_dir)
+        if lost_tests:
+            raise pendente.Refused("apaga testes", "não apague testes: " + ", ".join(lost_tests[:10]), rec)
 
         test_note = ""
         if repo_cfg.get("test_command"):

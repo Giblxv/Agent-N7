@@ -7,6 +7,7 @@ Nada vai direto para a main. Quando a chave fica sem créditos, passa para a pr�
 """
 import datetime as dt
 import os
+import signal
 import sys
 import time
 
@@ -30,6 +31,7 @@ def still_paused(state, clients):
         # Consulta o saldo (não gasta créditos): se alguma chave recebeu créditos antes
         # do horário previsto (renovação em outro horário, compra, virada do mês), volta já.
         saldos = [c.available_credits() for c in clients]
+        state["saldo"] = max((s for s in saldos if s is not None), default=None)
         log("Saldos: " + ", ".join(f"#{i} {'?' if s is None else s}" for i, s in enumerate(saldos, 1)))
         if not any(s is not None and s >= c.min_credits for s, c in zip(saldos, clients)):
             log(f"Em pausa até {when(until)} ({state.get('motivo_pausa') or 'sem créditos'}). Nada a fazer agora.")
@@ -47,6 +49,10 @@ def modes(repo_cfg):
 
 
 def work(repos, clients, github, cfg, state, deadline):
+    if not DRY_RUN:
+        for repo_cfg in repos:
+            if repo_cfg.get("mode") == "continuous":
+                continuous.undo_cycles(repo_cfg, github, state)  # não depende de créditos nem da pausa
     if not DRY_RUN and (not pendente.collect(repos, clients, github, state, deadline, modes)
                         or still_paused(state, clients)):
         return
@@ -83,10 +89,13 @@ def main():
     started = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
     # Um só limite para a execução inteira, com folga para o job do GitHub (350 min) salvar o histórico.
     deadline = time.time() + float(cfg.get("max_run_minutes", 320)) * 60
+    # O GitHub cancela com SIGTERM: sair como num erro comum deixa o painel e o histórico gravados.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("Execução cancelada."))
     github = GitHub(gh_token)
     try:
         work(repos, clients, github, cfg, state, deadline)
     finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)  # um segundo aviso não interrompe a gravação
         if not DRY_RUN:
             painel.check_token(state, github)
             painel.publish(state, cfg, started)
@@ -98,3 +107,5 @@ if __name__ == "__main__":
     except settings.ConfigError as e:
         painel.annotate(f"Arrume o config.json: {e}")
         sys.exit(f"Arrume o config.json: {e}")
+    except KeyboardInterrupt:
+        sys.exit("Interrompido. Se havia uma tarefa rodando na Manus, a próxima execução busca o resultado.")

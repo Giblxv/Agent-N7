@@ -8,8 +8,8 @@ import time
 
 import history
 from github import GitHubDenied
-from manus import (CreditsExhausted, ManusError, TaskFailed, TaskPending, credits_used, download, extract_outputs,
-                   stopped_by_user)
+from manus import (CreditsExhausted, KeyRejected, ManusError, TaskFailed, TaskPending, credits_used, download,
+                   extract_outputs, stopped_by_user)
 from registro import clean, log, when
 from settings import ROOT, ConfigError
 from workspace import SECRETS
@@ -18,7 +18,8 @@ TRIES_NOW = 3  # tentativas seguidas de entregar no GitHub o resultado de uma me
 MAX_TRIES = 24  # no total, em execuções espaçadas de 15 min (cerca de 2 horas)
 OUT = ROOT / "saida"  # o workflow guarda esta pasta como arquivo da execução
 
-
+KEY_REJECTED = ("A Manus recusou a sua chave de API. Gere outra em Settings → API e troque o segredo MANUS_API_KEYS "
+                "(ou MANUS_API_KEY_1).")
 CONTINUE = ("A tarefa parou com um erro interno. Continue de onde parou, sem recomeçar, e entregue no formato pedido no "
             "começo.")
 
@@ -50,6 +51,10 @@ def note(state, client, repo, task_id, base, private, **extra):
     log(f"  skills: {', '.join(used)}" if used else "  skills: nenhuma (só as padrão da conta)")
     state["pendente"] = {"repo": repo, **extra, "task": task_id, "base": base, "privado": bool(private),
                          "skills": used, "inicio": int(time.time()), "tentativas": 0}
+    if client.skills_missing:
+        state["skills_faltando"] = list(client.skills_missing)
+    else:
+        state.pop("skills_faltando", None)
     # Se deu para criar a tarefa, o que travava o agente passou.
     for key in ("esperar_ate", "parado_desde"):
         state.pop(key, None)
@@ -70,13 +75,22 @@ def finish(repo_cfg, client, github, state, deadline, deliver, fix_request):
     while True:
         try:
             task = client.wait(pending["task"], timeout, deadline, followup=bool(pending.get("correcao")))
+            history.solved(state, "Manus")
             spent = credits_used(task)
             if spent is not None:
                 rec["credits"] = spent
             github.repo_info(pending["repo"])  # token vencido ou repositório arquivado: GitHubDenied
+            rec["minutos"] = max(1, int(time.time() - pending["inicio"]) // 60) if pending.get("inicio") else None
             rec.update(deliver(repo_cfg, pending, task, github, state))
             if pending.get("correcao"):
                 rec["corrigido"] = pending["correcao"]
+        except (GitHubDenied, ConfigError, KeyRejected) as e:
+            if isinstance(e, KeyRejected):
+                history.warn(state, "Manus", KEY_REJECTED)
+            else:
+                history.warn(state, pending["repo"], str(e))
+            log(f"O resultado pago fica guardado até você resolver. Tento de novo {_later(state, 60)}.")
+            return None
         except TaskPending as e:
             log(f"Tempo desta execução acabou: {e}. A próxima execução busca o resultado.")
             return None
@@ -101,10 +115,6 @@ def finish(repo_cfg, client, github, state, deadline, deliver, fix_request):
             rec["result"] = f"erro manus: {str(e)[:300]}"
         except (CreditsExhausted, ManusError) as e:
             rec["result"] = f"erro manus: {str(e)[:300]}"
-        except (GitHubDenied, ConfigError) as e:
-            history.warn(state, pending["repo"], str(e))
-            log(f"O resultado pago fica guardado até você resolver. Tento de novo {_later(state, 60)}.")
-            return None
         except Exception as e:  # noqa: BLE001
             # O resultado já está pago e continua guardado na Manus: vale tentar entregar de novo.
             pending["tentativas"] += 1
@@ -120,6 +130,7 @@ def finish(repo_cfg, client, github, state, deadline, deliver, fix_request):
             _keep_answer(pending, task)
         if "credits" in rec:
             log(f"  créditos gastos: {rec['credits']}")
+        state["saldo"] = client.available_credits()
         state.pop("pendente", None)
         return rec
 

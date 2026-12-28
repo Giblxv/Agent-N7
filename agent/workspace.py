@@ -37,6 +37,8 @@ SKIP_FILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock",
 
 
 MAX_FILE_MB = 25
+MAX_FILES = 300
+TEST_PATH = re.compile(r"(?i)(^|/)(tests?|__tests__|spec)/.*\.\w+$|(^|/)test_[^/]*\.\w+$|[._-](test|spec)\.\w+$")
 SECRETS = re.compile("|".join([
     r"gh[pousr]_[A-Za-z0-9]{36}", r"github_pat_[A-Za-z0-9_]{50,}", r"AKIA[0-9A-Z]{16}", r"AIza[0-9A-Za-z_-]{35}",
     r"xox[baprs]-[0-9A-Za-z-]{20,}", r"sk-[A-Za-z0-9_-]{32,}", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"]))
@@ -110,7 +112,10 @@ def write_files(repo_dir, files):
                     applied.append(f"remove {rel}")
             elif isinstance(f.get("content"), str):
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(f["content"], encoding="utf-8")
+                text = f["content"]
+                if target.is_file() and "\r\n" not in text and b"\r\n" in target.read_bytes():
+                    text = text.replace("\n", "\r\n")  # mantém o final de linha do Windows que o arquivo já usa
+                target.write_bytes(text.encode("utf-8"))
                 applied.append(f"edita {rel}")
         except (OSError, ValueError) as e:
             log(f"Não consegui gravar {rel}: {e}")
@@ -138,7 +143,9 @@ def _is_under(path, prefixes):
 
 def _is_junk(path):
     parts = path.split("/")
-    return bool(JUNK_DIRS & set(parts)) or path in JUNK_FILES or path.endswith(".pyc")
+    return (bool(JUNK_DIRS & set(parts)) or path in JUNK_FILES or parts[-1] in (".DS_Store", "Thumbs.db")
+            or path.endswith((".pyc", ".orig", ".rej", ".bak", ".swp", "~"))
+            or (path.endswith(".log") and "/" not in path))
 
 
 def stage_changes(repo_dir, protected):
@@ -179,10 +186,19 @@ def only_whitespace(repo_dir):
     return git(["diff", "--cached", "-w", "--ignore-blank-lines", "--quiet"], cwd=repo_dir, check=False).returncode == 0
 
 
-def deletes_too_much(repo_dir):
-    """Explica se o commit preparado apaga boa parte do projeto, ou None. Costuma ser patch feito errado."""
+def deletes_tests(repo_dir):
+    """Os arquivos de teste que o commit preparado apaga (mover ou renomear não conta)."""
+    out = git(["diff", "--cached", "--name-only", "-M", "--diff-filter=D", "-z"], cwd=repo_dir).stdout
+    return [p for p in out.split("\0") if p and TEST_PATH.search(p)]
+
+
+def too_big(repo_dir):
+    """Explica se o commit preparado apaga ou mexe em boa parte do projeto, ou None. Costuma ser patch feito errado."""
     deleted = git(["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=D", "-z"], cwd=repo_dir).stdout
     added = git(["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A", "-z"], cwd=repo_dir).stdout
+    touched = len(_staged(repo_dir))
+    if touched > MAX_FILES:
+        return f"mexe em {touched} arquivos de uma vez; confira se não entrou alguma biblioteca ou pasta gerada"
     total = git(["ls-tree", "-r", "--name-only", "-z", "HEAD"], cwd=repo_dir).stdout.count("\0")
     lost = deleted.count("\0") - added.count("\0")  # arquivos só movidos não contam
     return f"apaga {lost} dos {total} arquivos do projeto" if lost >= 5 and lost > total * 0.3 else None
@@ -192,8 +208,11 @@ def apply_patch(repo_dir, patch):
     """Aplica o patch (texto lido com surrogateescape). Devolve o erro do git ou None."""
     pf = Path(repo_dir).with_name("changes.patch")
     errors = []
-    for text, options in ((patch, ["--recount"]), (patch, ["--3way"]),
-                          (_match_line_endings(repo_dir, patch), ["--recount"])):
+    fixed = _match_line_endings(repo_dir, patch)
+    # --recount perdoa contagens erradas nos cabeçalhos, mas aceitaria também um patch cortado no meio.
+    loose = [] if is_truncated(patch) else [(patch, ["--recount"]), (patch, ["--recount", "--3way"]),
+                                            (fixed, ["--recount"])]
+    for text, options in [(patch, []), (patch, ["--3way"]), (fixed, []), *loose]:
         pf.write_bytes((text if text.endswith("\n") else text + "\n").encode("utf-8", errors="surrogateescape"))
         r = git(["apply", "--whitespace=nowarn", *options, str(pf)], cwd=repo_dir, check=False)
         if r.returncode == 0:
@@ -201,7 +220,22 @@ def apply_patch(repo_dir, patch):
         errors.append(r.stderr.strip())
         git(["reset", "-q", "--hard"], cwd=repo_dir)  # a tentativa com 3way pode deixar conflitos na pasta
         git(["clean", "-fdq"], cwd=repo_dir)
-    return errors[0]
+    return errors[0] if loose else f"o patch chegou cortado no meio. {errors[0]}"
+
+
+def is_truncated(patch):
+    """O último trecho do patch tem menos linhas do que o cabeçalho dele promete?"""
+    heads = list(re.finditer(r"(?m)^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@.*$", patch))
+    if not heads:
+        return False
+    head = heads[-1]
+    # Uma linha em branco do código vale nos dois lados, mesmo que o espaço do começo tenha se perdido.
+    body = [line[:1] or " " for line in patch[head.end() + 1:].rstrip("\n").split("\n")]
+    old = sum(mark in (" ", "-") for mark in body)
+    new = sum(mark in (" ", "+") for mark in body)
+    lost_old, lost_new = int(head.group(1) or 1) - old, int(head.group(2) or 1) - new
+    # Linhas em branco do fim costumam sumir na cópia: faltam nos dois lados por igual e não fazem falta.
+    return max(lost_old, lost_new) > 0 and (lost_old != lost_new or lost_old > 3)
 
 
 def _match_line_endings(repo_dir, patch):
