@@ -4,6 +4,7 @@ import json
 import sys
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
 
 from apoio import REPO, TOKEN, Mundo, sh
 
@@ -407,7 +408,95 @@ class Dono(Base):
         self.assertNotIn("O DONO RECUSOU", self.texto(m, 1))
 
 
+    def test_pedido_que_nao_deu_certo_tem_resposta(self):
+        m = self.com_pr(second_chance=False)
+        m.github.conversa = [(7, "OWNER", "agente: algo difícil")]
+        for _ in range(2):
+            m.manus.creditos = 300
+            m.manus.entrega('```json\n{"title": "não deu"}\n```')
+            m.roda()
+        self.assertIn("Tentei o seu pedido 2 vezes e não consegui: sem patch", m.github.comentarios[-1][1])
+
+    def test_pausar_e_continuar_por_comentario(self):
+        m = self.com_pr()
+        m.github.conversa = [(1, "NONE", "agente: continuar"), (2, "OWNER", "Agente: pausar!")]
+        m.roda()
+        self.assertEqual(m.manus.conta("POST", CRIAR), 1, m.saida)
+        self.assertIn("Pausado pelo seu comentário", m.painel())
+        self.assertEqual(m.roda("next_run.py").strip(), "19800")
+        m.github.conversa.append((3, "OWNER", "agente: continuar"))
+        m.entrega_patch({"b.py": "b = 1\n"}, "manus/evolucao")
+        m.roda()
+        self.assertEqual(m.manus.conta("POST", CRIAR), 2, m.saida)
+        self.assertNotIn("«", self.texto(m, 1))  # comando não é pedido de trabalho
+
+    def test_pausar_no_config_vale_antes_do_proximo_ciclo(self):
+        m = self.mundo({"cycles_total": 5})
+        m.entrega_patch({"app.py": NOVO})
+        m.github.config_na_main = {"pausado": True}
+        m.roda(GITHUB_REPOSITORY=REPO)
+        self.assertEqual(m.manus.conta("POST", CRIAR), 0)
+        self.assertIn('agora diz "pausado": true', m.saida)
+
+    def test_tarefa_parada_por_voce_nao_volta(self):
+        m = self.mundo()
+        m.manus.entrega(mensagens=[{"type": "assistant_message", "assistant_message": {"content": "comecei"}},
+                                   {"type": "user_stop"}, {"type": "status_update"}])
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "parada por você", m.saida)
+        self.assertEqual(m.manus.conta("POST", MENSAGEM), 0)
+
+
 class ForaDoAr(Base):
+    def test_github_cai_na_entrega_e_o_resultado_espera(self):
+        m = self.mundo()
+        m.entrega_patch({"app.py": NOVO})
+        m.github.falhas[f"/repos/{REPO}"].extend([None] + [503] * 12)
+        m.roda()
+        self.assertIn("pendente", m.estado(), m.saida)
+        self.assertEqual(m.estado()["runs"], [])
+        self.assertGreater(int(m.roda("next_run.py")), 13 * 60)
+        m.roda()
+        self.confere_commit(m)
+        self.assertEqual(m.manus.conta("POST", CRIAR), 1)
+
+    def test_token_vence_no_meio_e_o_resultado_espera_a_troca(self):
+        m = self.mundo()
+        m.entrega_patch({"app.py": NOVO})
+        m.github.falhas[f"/repos/{REPO}"].extend([None, (401, {"message": "Bad credentials"})])
+        m.roda()
+        self.assertIn("venceu ou foi apagado", m.painel())
+        m.roda()
+        self.confere_commit(m)
+
+    def test_aviso_antes_de_o_token_vencer(self):
+        m = self.mundo()
+        m.github.vence = f"{datetime.now(timezone.utc) + timedelta(days=4):%Y-%m-%d %H:%M:%S} UTC"
+        m.entrega_patch({"app.py": NOVO})
+        m.roda()
+        self.confere_commit(m)
+        self.assertIn("O token do GitHub (segredo GH_PAT) vence em", m.painel())
+
+    def test_erro_interno_da_manus_continua_de_onde_parou(self):
+        m = self.mundo()
+        m.manus.entrega(status="error", mensagens=[{"type": "error_message", "error_message": {
+            "content": "Manus has encountered an unrecoverable error"}}])
+        m.entrega_patch({"app.py": NOVO}, correcao=True)
+        m.roda()
+        self.confere_commit(m)
+        self.assertEqual(m.manus.conta("POST", CRIAR), 1)
+
+    def test_varias_falhas_pagas_seguidas_avisam(self):
+        m = self.mundo({"cycles_total": 0, "second_chance": False}, max_failures_in_row=2)
+        m.roda()
+        self.assertIn("Os últimos 2 ciclos de dono/projeto gastaram créditos e nada entrou", m.painel())
+
+    def test_branch_base_que_nao_existe(self):
+        m = self.mundo({"base_branch": "principal"})
+        m.roda()
+        self.assertIn('o branch "principal" ("base_branch") não existe', m.painel().replace("‹", "<"))
+        self.assertEqual(m.manus.conta("POST", CRIAR), 0)
+
     def test_token_vencido_avisa_sem_gastar_nem_contar(self):
         m = self.mundo()
         m.github.falhas[f"/repos/{REPO}"].append((401, {"message": "Bad credentials"}))
@@ -522,6 +611,42 @@ class Protecao(Base):
         m.roda()
         self.assertIn("atalho para fora", m.saida)
         self.assertEqual(m.github.prs, [])
+
+    def test_credencial_barrada_nao_vai_para_os_arquivos_da_execucao(self):
+        falsa = "ghp_" + "a1B2" * 9
+        m = self.mundo({"second_chance": False})
+        m.entrega_patch({"app.py": f"T = '{falsa}'\n"})
+        m.roda()
+        guardado = (m.n7 / "saida" / "ciclo-1-recusado.patch").read_text()
+        self.assertNotIn(falsa, guardado)
+        self.assertIn("***", guardado)
+
+    def test_curinga_nos_caminhos_protegidos(self):
+        m = self.mundo({"protected_paths": ["*.iss", "docs/**"]}, {"app.py": "a = 1\n", "x/i.iss": "1\n",
+                                                                   "docs/a/b.md": "1\n", "meusdocs/c.md": "1\n"})
+        m.entrega_patch({"app.py": "a = 2\n", "x/i.iss": "2\n", "docs/a/b.md": "2\n", "meusdocs/c.md": "2\n"})
+        m.roda()
+        self.assertEqual([m.arquivo(a) for a in ("app.py", "x/i.iss", "docs/a/b.md", "meusdocs/c.md")],
+                         [b"a = 2\n", b"1\n", b"1\n", b"2\n"], m.saida)
+
+    def test_so_espacos_nao_vira_commit(self):
+        m = self.mundo(arquivos={"a.js": "f(1);\ng(2);\n"})
+        m.entrega_patch({"a.js": "f( 1 );\n\n  g(2);\n"})
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "sem mudanças", m.saida)
+
+    def test_recuo_em_python_e_mudanca_de_verdade(self):
+        m = self.mundo(arquivos={"a.py": "if x:\n    f()\ng()\n"})
+        m.entrega_patch({"a.py": "if x:\n    f()\n    g()\n"})
+        m.roda()
+        self.assertEqual(m.ultimo()["result"], "commit", m.saida)
+
+    def test_ciclo_sem_titulo_ganha_nome_e_tamanho(self):
+        m = self.mundo()
+        m.manus.entrega("Pronto, segue o patch.", {"changes.patch": m.patch({"app.py": NOVO})})
+        m.roda()
+        self.assertEqual(m.ultimo()["title"], "Mudanças em app.py", m.saida)
+        self.assertIn("**Tamanho:** 1 arquivo(s), 1 linhas novas e 0 removidas", m.github.comentarios[0][1])
 
     def test_mover_muitos_arquivos_nao_e_apagar(self):
         m = self.mundo(arquivos={f"m{i}.py": f"x = {i}\n" for i in range(12)})

@@ -50,7 +50,7 @@ Edite o `config.json`:
 | `focus` | o que pedir à Manus naquele repositório | `default_focus` |
 | `test_command` | comando de teste. Se falhar, a mudança não entra | sem testes |
 | `base_branch` | branch de destino do PR | o principal |
-| `protected_paths` | caminhos que o agente nunca altera | nenhum |
+| `protected_paths` | caminhos que o agente nunca altera. Aceita curinga: `"*.iss"`, `"docs/**"` | nenhum |
 | `draft_prs` | abre os PRs como rascunho | `true` |
 | `second_chance` | quando a entrega não serve, pede a correção uma vez na mesma tarefa. Gasta bem menos que um ciclo novo | `true` |
 | `task_timeout_minutes` | tempo máximo de cada tarefa na Manus | `90` |
@@ -64,7 +64,7 @@ Edite o `config.json`:
 | Campo | O que faz | Padrão |
 |---|---|---|
 | `repos` | lista de `dono/repositorio`, como texto simples ou objeto com opções (o nome vai em `repo`) | |
-| `pausado` | `true` para o agente sem desligar o workflow | `false` |
+| `pausado` | `true` para o agente sem desligar o workflow. Se ele estiver trabalhando, para antes do próximo ciclo | `false` |
 | `max_keys` | quantas chaves da Manus usar, na ordem dos segredos | todas |
 | `default_focus` | o que pedir quando o repositório não tem `focus` | |
 | `agent_profile` | modelo da Manus: `lite`, `standard`, `max`... | `lite` |
@@ -124,7 +124,7 @@ Com `cycles_total` em 0, os ciclos não têm fim. Para parar depois de um númer
 
 **Testes:** por padrão, os testes são rodados pela própria Manus e pelo CI do repositório no PR. O agente confere só a sintaxe dos arquivos mudados, sem executar nada, e diz isso no comentário do PR. Um ciclo com erro de sintaxe é descartado. Usar `test_command` no modo contínuo roda o código gerado no runner do GitHub Actions, que também tem as suas chaves. Só ative se confiar no resultado.
 
-**Fale com o agente pelo PR.** Um comentário seu que comece com `agente:` vira a prioridade do ciclo seguinte. Por exemplo: `agente: deixe o botão de imprimir maior`. Só valem comentários do dono do repositório. Se você fechar o PR sem fazer o merge, a Manus fica sabendo que aquelas melhorias foram recusadas e não propõe nada parecido.
+**Fale com o agente pelo PR.** Um comentário seu que comece com `agente:` vira a prioridade do ciclo seguinte. Por exemplo: `agente: deixe o botão de imprimir maior`. Se não der certo em duas tentativas, ele responde ali mesmo dizendo por quê. Para parar tudo pelo celular, comente `agente: pausar`; para voltar, `agente: continuar`. Só valem comentários do dono do repositório. Se você fechar o PR sem fazer o merge, a Manus fica sabendo que aquelas melhorias foram recusadas e não propõe nada parecido.
 
 **Nada pago se perde.** Assim que a tarefa é criada, o agente a anota em `state/history.json` (`pendente`). Quedas de rede da Manus ou do GitHub são tentadas de novo. Se a execução acabar no meio, a próxima busca o resultado da mesma tarefa, mesmo com os créditos zerados. Uma tarefa que passa de `task_timeout_minutes`, ou que para para fazer uma pergunta, é encerrada para não gastar mais, e o agente aproveita o que ela já entregou. Um patch que não entrou no PR fica guardado por 30 dias em **Artifacts**, no fim da página da execução (só para repositórios públicos).
 
@@ -154,7 +154,7 @@ As skills precisam estar importadas na conta de **cada** chave. No site da Manus
 
 O agente procura as skills pelo nome em cada conta (`skill.list`). Skills que a conta não tem são ignoradas, então nada quebra antes da importação. Se a Manus recusar a tarefa por causa das skills, o agente tenta de novo sem elas. O log de cada ciclo mostra a linha `skills: ...`, e o histórico guarda quais foram usadas.
 
-Para conferir sem gastar créditos, rode o workflow com **diagnostico** marcado: o log mostra o saldo e a hora da renovação, lista as skills de cada chave e avisa quais das configuradas não foram encontradas.
+Para conferir sem gastar créditos, rode o workflow com **diagnostico** marcado: o log diz se o token do GitHub enxerga e pode escrever em cada repositório e quando ele vence, mostra o saldo e a hora da renovação, lista as skills de cada chave e avisa quais das configuradas não foram encontradas.
 
 ## Rodar no seu computador
 
@@ -228,5 +228,6 @@ O histórico de tarefas fica em `state/history.json`. O agente usa esse históri
 - **Conectores:** em repositório público, a tarefa roda sem os conectores (e-mail, agenda e outros) ligados na sua conta da Manus, porque ela não precisa deles.
 - **Segurança:** os testes rodam o código gerado sem chaves, senhas ou tokens no ambiente, e caminhos fora do repositório são ignorados. Mesmo assim, revise todo PR antes do merge.
 - **Quando algo precisa de você** (token do GitHub vencido, chave da Manus recusada, repositório arquivado), o aviso aparece no topo do [painel](state/PAINEL.md) e da página da execução. O agente não gasta créditos enquanto isso.
+- **O que a Manus recebe:** em repositório privado, e no modo de um PR, o código vai em anexo. Arquivos de senha (`.env`, `*.key`, `credentials.json` e parecidos) ficam de fora.
 - **O que é barrado antes do envio:** chave ou senha escrita no código, arquivo com mais de 25 MB, atalho para fora do projeto e mudança que apaga boa parte dos arquivos.
 - **Uma conta só:** o `max_keys` do `config.json` limita quantas chaves o agente usa, na ordem dos segredos. Hoje é `1`: ele usa só a primeira chave e ignora as outras. A conta grátis tem um teto de 1.500 créditos diários por mês, que zera no dia 1, e a Manus recomenda não manter várias contas.

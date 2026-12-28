@@ -3,6 +3,7 @@
 O agente roda de verdade (agent/run.py num processo separado), com git de verdade sobre um
 repositório local. Só as duas APIs são simuladas, e cada uma aceita falhas programadas.
 """
+import base64
 import collections
 import json
 import os
@@ -65,7 +66,7 @@ class Servidor:
                 status, resposta = servidor.atende(self.command, url.path, params, corpo, self.headers)
                 if depois:
                     return self._falha(falha[1])
-                self._responde(status, resposta)
+                self._responde(status, resposta, servidor.cabecalhos())
 
             def _falha(self, falha):
                 if falha == "cai":
@@ -81,6 +82,9 @@ class Servidor:
         self.http.daemon_threads = True
         self.url = f"http://127.0.0.1:{self.http.server_port}"
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
+
+    def cabecalhos(self):
+        return {}
 
     def conta(self, metodo, rota):
         return sum(1 for m, r, _ in self.pedidos if (m, r) == (metodo, rota))
@@ -150,6 +154,8 @@ class Manus(Servidor):
             d["parada"] = True
             return 200, {"ok": True}
         if rota == "/v2/task.sendMessage":
+            if d["r"].get("status") == "error":
+                d["r"]["status"] = "stopped"
             d.setdefault("extra", []).append({"type": "user_message", "user_message": corpo["message"]})
             d["parada"], d["volta"] = False, 0
             self.creditos -= 10
@@ -182,8 +188,13 @@ class GitHubFalso(Servidor):
         self.prs = []
         self.comentarios = []
         self.privado = self.arquivado = False
+        self.config_na_main = {}
+        self.vence = None  # validade do token
         self.conversa = []  # comentários de pessoas: (id, autor, texto)
         self.checks = {}  # sha -> lista de check runs
+
+    def cabecalhos(self):
+        return {"GitHub-Authentication-Token-Expiration": self.vence} if self.vence else {}
 
     def sha(self, ref):
         return sh("git", "rev-parse", "--verify", "-q", ref, cwd=self.bare, check=False).strip()
@@ -191,7 +202,10 @@ class GitHubFalso(Servidor):
     def atende(self, metodo, rota, params, corpo, headers):
         base = f"/repos/{REPO}"
         if rota == base:
-            return 200, {"default_branch": "main", "private": self.privado, "archived": self.arquivado}
+            return 200, {"default_branch": "main", "private": self.privado, "archived": self.arquivado,
+                         "permissions": {"push": True}}
+        if rota.endswith("/contents/config.json"):
+            return 200, {"content": base64.b64encode(json.dumps(self.config_na_main).encode()).decode()}
         if rota == f"{base}/pulls" and metodo == "GET":
             achados = [p for p in self.prs
                        if params.get("state", "open") in ("all", p["state"])

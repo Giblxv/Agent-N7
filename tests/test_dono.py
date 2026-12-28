@@ -88,6 +88,8 @@ class Config(Base):
             '{"repos": ["sem-dono"]}': "repositório inválido",
             '{"repos": [{"repo": "a/b", "cycles_total": "250"}]}': '"cycles_total" precisa ser um número',
             '{"repos": ["a/b"], "pausado": "sim"}': "precisa ser true ou false",
+            '{"repos": ["a/b", {"repo": "A/b"}]}': "aparece duas vezes",
+            '{"repos": ["a/b"], "skills": ["x"]}': 'só as listas "force" e "enable"',
         }.items():
             codigo, saida = self.roda_com(texto)
             self.assertEqual(codigo, 1, texto)
@@ -115,6 +117,7 @@ class Diagnostico(Base):
         m.grava_estado({"runs": [{"task": "NaoExiste"}]})
         m.roda("diagnose.py", MANUS_API_KEYS="chave-de-mentira,outra-chave")
         self.assertIn("Chave #1: 300 créditos", m.saida)
+        self.assertIn("dono/projeto: público, o token pode enviar código", m.saida)
         self.assertNotIn("Chave #2", m.saida)
         self.assertEqual(m.manus.conta("GET", "/v2/task.detail"), 1)
         self.assertEqual(m.manus.conta("POST", "/v2/task.create"), 0)

@@ -53,6 +53,31 @@ class Resposta(unittest.TestCase):
         self.assertEqual(resposta.clean_meta({"plan": 7, "next_ideas": None})["plan"], [])
 
 
+    def test_json_solto_no_meio_do_texto(self):
+        texto = ('Fiz {isto}. {"title": "T", "plan": ["a {x}"], "summary": "com ``` dentro"} e pronto.\n```diff\n'
+                 '+{"title": "do projeto", "files": []}\n```')
+        self.assertEqual(resposta._find_meta(texto)["title"], "T")
+        self.assertEqual(resposta._find_meta('```diff\n{"files": []}\n```\n```json\n{"title": "V",\n"plan": []}\n```')
+                         ["title"], "V")
+        self.assertIsNone(resposta._find_meta("nada { aqui }"))
+
+
+class CodigoEnviado(unittest.TestCase):
+    def test_sem_senhas_e_com_lista_do_que_faltou(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            for nome, texto in {".env": "S=1", "chaves.json": "{}", "minhas_senhas.txt": "x", "app.key": "x",
+                                "tokenizer.py": "ok = 1", "conf.py": "K = 'ghp_" + "a1B2" * 9 + "'",
+                                "grande.py": "x" * 500, "foto.png": "x"}.items():
+                (raiz / nome).write_text(texto)
+            os.symlink("/etc/hostname", raiz / "atalho.txt")
+            saida = workspace.build_context(raiz, 10_000, 400)
+        for fora in (".env", "chaves.json", "minhas_senhas", "app.key", "a1B2", "atalho"):
+            self.assertNotIn(fora, saida)
+        for dentro in ("ok = 1", "K = '***'", "grande.py  [conteúdo não enviado: não coube]", "foto.png"):
+            self.assertIn(dentro, saida)
+
+
 class ErrosDaManus(unittest.TestCase):
     def tipo(self, status, code, message):
         import json
