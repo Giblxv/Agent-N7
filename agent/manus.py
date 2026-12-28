@@ -34,15 +34,13 @@ class ManusClient:
     - task.listMessages traz a conversa: respostas da Manus e arquivos gerados.
     """
 
-    def __init__(self, api_key, agent_profile=None, min_credits=None,
-                 force_skills=None, enable_skills=None):
+    def __init__(self, api_key, agent_profile, min_credits, force_skills, enable_skills):
         self.api_key = api_key
-        self.agent_profile = agent_profile or os.environ.get("MANUS_AGENT_PROFILE", "lite")
-        self.min_credits = int(min_credits if min_credits is not None
-                               else os.environ.get("MANUS_MIN_CREDITS", "30"))
+        self.agent_profile = agent_profile
+        self.min_credits = min_credits
         # Skills pelo nome (ou ID), como aparecem na conta da Manus desta chave.
-        self.force_names = _names(force_skills, "MANUS_SKILLS_FORCE")
-        self.enable_names = _names(enable_skills, "MANUS_SKILLS_ENABLE")
+        self.force_names = force_skills
+        self.enable_names = enable_skills
         self._skills = None  # cache de skill.list
         self.skills_used = []  # nomes das skills mandadas na última tarefa
 
@@ -81,6 +79,12 @@ class ManusClient:
         total = res.get("total_credits")
         return total if isinstance(total, int) else None
 
+    def check_credits(self):
+        """Levanta CreditsExhausted se o saldo é conhecido e não paga uma tarefa. Chame antes de clonar."""
+        credits = self.available_credits()
+        if credits is not None and credits < self.min_credits:
+            raise CreditsExhausted(f"saldo de {credits} créditos (mínimo {self.min_credits})")
+
     def list_skills(self):
         """Skills da conta desta chave (skill.list), cada uma como dict. Só leitura."""
         skills, cursor = [], None
@@ -99,20 +103,22 @@ class ManusClient:
                 break
         return skills
 
-    def resolve_skills(self):
-        """Converte os nomes configurados em IDs desta conta: (force_ids, enable_ids, nomes).
-
-        Skills que a conta não tem são ignoradas; se skill.list falhar, segue sem skills."""
-        if not (self.force_names or self.enable_names):
-            return [], [], []
-        if self._skills is None:
+    def _account_skills(self):
+        """Skills da conta, lidas uma vez por execução. Sem skills configuradas ou com erro, segue sem elas."""
+        if self._skills is None and (self.force_names or self.enable_names):
             try:
                 self._skills = self.list_skills()
             except ManusError as e:
                 print(f"[skills] não consegui listar as skills desta chave: {e}", flush=True)
                 self._skills = []
+        return self._skills or []
+
+    def resolve_skills(self, account_skills):
+        """Converte os nomes configurados em IDs desta conta: (force_ids, enable_ids, nomes).
+
+        Skills que a conta não tem são ignoradas."""
         index = {}
-        for sk in self._skills:
+        for sk in account_skills:
             sid = next((str(sk[k]) for k in ("id", "skill_id", "uid") if sk.get(k)), None)
             if not sid:
                 continue
@@ -130,45 +136,38 @@ class ManusClient:
         return force, enable, used
 
     def create_task(self, prompt, attachments=None):
-        credits = self.available_credits()
-        if credits is not None and credits < self.min_credits:
-            raise CreditsExhausted(f"saldo de {credits} créditos (mínimo {self.min_credits})")
         content = [{"type": "text", "text": prompt}] + list(attachments or [])
-        force, enable, self.skills_used = self.resolve_skills()
-        message = {"content": content}
-        if force:
-            message["force_skills"] = force
-        if enable:
-            message["enable_skills"] = enable
-        payload = {
-            "message": message,
-            "agent_profile": self.agent_profile,
-            "interactive_mode": False,
-            "hide_in_task_list": False,
-        }
+        force, enable, self.skills_used = self.resolve_skills(self._account_skills())
+        skills = {k: v for k, v in (("force_skills", force), ("enable_skills", enable)) if v}
         try:
-            res = self._request("POST", "/v2/task.create", payload)
+            res = self._create(content, skills)
         except CreditsExhausted:
             raise
         except ManusError as e:
-            if force or enable:
-                # Se a Manus recusar as skills, tenta de novo sem elas antes de trocar de chave.
-                print(f"[skills] tarefa recusada com skills ({e}); tentando sem skills", flush=True)
-                payload["message"] = {"content": content}
-                self.skills_used = []
-                try:
-                    res = self._request("POST", "/v2/task.create", payload)
-                except CreditsExhausted:
-                    raise
-                except ManusError as e2:
-                    raise CreditsExhausted(f"chave recusada ao criar tarefa: {e2}")
-            else:
-                # Chave inválida, bloqueada ou com limite: nada foi gasto, tenta a próxima chave.
+            # Chave inválida, bloqueada ou com limite: nada foi gasto, tenta a próxima chave.
+            if not skills:
                 raise CreditsExhausted(f"chave recusada ao criar tarefa: {e}")
+            # Se a Manus recusar as skills, tenta de novo sem elas antes de trocar de chave.
+            print(f"[skills] tarefa recusada com skills ({e}); tentando sem skills", flush=True)
+            self.skills_used = []
+            try:
+                res = self._create(content, {})
+            except CreditsExhausted:
+                raise
+            except ManusError as e2:
+                raise CreditsExhausted(f"chave recusada ao criar tarefa: {e2}")
         task_id = res.get("task_id")
         if not task_id:
             raise ManusError(f"Resposta inesperada ao criar tarefa: {res}")
-        return task_id, res
+        return task_id
+
+    def _create(self, content, skills):
+        return self._request("POST", "/v2/task.create", {
+            "message": {"content": content, **skills},
+            "agent_profile": self.agent_profile,
+            "interactive_mode": False,
+            "hide_in_task_list": False,
+        })
 
     def get_task(self, task_id):
         return self._request("GET", "/v2/task.detail", params={"task_id": task_id}).get("task") or {}
@@ -224,14 +223,6 @@ def _norm(name):
     return re.sub(r"[^a-z0-9]", "", str(name).lower())
 
 
-def _names(value, env_var):
-    if value is None:
-        value = os.environ.get(env_var, "")
-    if isinstance(value, str):
-        value = re.split(r"[,;\n]+", value)
-    return [v.strip() for v in value if v and v.strip()]
-
-
 def file_attachment(filename, raw_bytes, mime="text/plain"):
     """Arquivo anexado à mensagem (ContentPart do tipo "file" da API v2)."""
     b64 = base64.b64encode(raw_bytes).decode()
@@ -239,63 +230,20 @@ def file_attachment(filename, raw_bytes, mime="text/plain"):
             "file_data": f"data:{mime};base64,{b64}"}
 
 
-URL_KEYS = ("fileUrl", "file_url", "url", "downloadUrl", "download_url", "signedUrl", "signed_url")
-NAME_KEYS = ("fileName", "file_name", "filename", "name", "title")
-TEXT_KEYS = ("text", "content", "value", "message", "result", "output_text", "final_answer", "answer")
-
-
 def extract_outputs(task):
-    """Retorna (textos, [(nome, url)]) de uma tarefa concluída.
-
-    API v2: lê as respostas da Manus (assistant_message) e seus anexos em "messages".
-
-    Percorre a resposta inteira, sem depender de um formato exato, e ignora
-    mensagens do usuário (que contêm o próprio prompt)."""
+    """Retorna (textos, [(nome, url)]) das respostas da Manus (assistant_message) numa tarefa de wait()."""
     texts, files = [], []
-    if isinstance(task.get("messages"), list):
-        for m in task["messages"]:
-            if m.get("type") != "assistant_message":
-                continue
-            am = m.get("assistant_message") or {}
-            if isinstance(am.get("content"), str) and am["content"].strip():
-                texts.append(am["content"])
-            for att in am.get("attachments") or []:
-                url = att.get("url")
-                if isinstance(url, str) and url.startswith("http"):
-                    name = att.get("filename") or url.split("?")[0].rsplit("/", 1)[-1]
-                    files.append((name, url))
-        return texts, files
-
-    def walk(node, in_user=False):
-        if isinstance(node, dict):
-            role = str(node.get("role", "")).lower()
-            if role == "user" or (node.get("type") in ("input_text", "input_file")):
-                return
-            url = next((node[k] for k in URL_KEYS if isinstance(node.get(k), str)
-                        and node[k].startswith("http")), None)
-            if url:
-                name = next((str(node[k]) for k in NAME_KEYS if node.get(k)), url.split("?")[0].rsplit("/", 1)[-1])
+    for m in task["messages"]:
+        if m.get("type") != "assistant_message":
+            continue
+        am = m.get("assistant_message") or {}
+        if isinstance(am.get("content"), str) and am["content"].strip():
+            texts.append(am["content"])
+        for att in am.get("attachments") or []:
+            url = att.get("url")
+            if isinstance(url, str) and url.startswith("http"):
+                name = att.get("filename") or url.split("?")[0].rsplit("/", 1)[-1]
                 files.append((name, url))
-            for k, v in node.items():
-                if k in ("input", "prompt", "instructions", "metadata"):
-                    continue
-                if isinstance(v, str) and k in TEXT_KEYS and v.strip():
-                    texts.append(v)
-                else:
-                    walk(v)
-        elif isinstance(node, list):
-            for item in node:
-                walk(item)
-
-    walk(task.get("output", task))
-    for k in ("result", "final_output", "attachments", "files", "outputs"):
-        if k in task and k != "output":
-            walk(task[k])
-    # remove duplicados mantendo a ordem
-    seen = set()
-    texts = [t for t in texts if not (t in seen or seen.add(t))]
-    seen = set()
-    files = [f for f in files if not (f[1] in seen or seen.add(f[1]))]
     return texts, files
 
 

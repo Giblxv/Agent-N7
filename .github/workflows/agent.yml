@@ -101,25 +101,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          espera=$(python3 - <<'PY'
-          import datetime as dt, json, pathlib
-          cfg = json.loads(pathlib.Path("config.json").read_text())
-          if cfg.get("pausado"):
-              print(-1)
-              raise SystemExit
-          p = pathlib.Path("state/history.json")
-          state = json.loads(p.read_text()) if p.exists() else {}
-          ate = state.get("sem_creditos_ate")
-          segundos = 0
-          if ate:
-              fim = dt.datetime.fromisoformat(ate)
-              if fim.tzinfo is None:
-                  fim = fim.replace(tzinfo=dt.timezone.utc)
-              segundos = (fim - dt.datetime.now(dt.timezone.utc)).total_seconds() + 60
-          # entre 2 min e 5h30 (limite de um job); se faltar mais, a próxima execução espera de novo
-          print(int(min(max(segundos, 2 * 60), 330 * 60)))
-          PY
-          )
+          espera=$(python3 agent/next_run.py)
           if [ "$espera" -lt 0 ]; then
             echo "Agente pausado no config.json: não vou disparar a próxima execução."
             exit 0

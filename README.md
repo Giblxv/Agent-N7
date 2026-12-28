@@ -132,6 +132,22 @@ python3 agent/run.py
 
 Precisa só de Python 3.9+ e git, sem dependências extras.
 
+## Onde cada coisa mora
+
+| Arquivo em `agent/` | Responsabilidade |
+|---|---|
+| `run.py` | começa aqui: decide se trabalha e chama o modo de cada repositório |
+| `continuous.py` / `single_pr.py` | os dois modos: ciclos num PR só, ou um PR por repositório |
+| `settings.py` | `config.json`, variáveis de ambiente, chaves e valores padrão. Todo padrão fica só aqui |
+| `history.py` | `state/history.json` e a pausa por falta de créditos |
+| `github.py` | API, clone e envio. O token do GitHub não sai deste arquivo |
+| `manus.py` | API da Manus |
+| `workspace.py` | o que vai para a Manus, o que volta dela e os testes |
+| `next_run.py` | quanto o workflow espera até a próxima execução |
+| `diagnose.py` | diagnóstico sem gastar créditos |
+
+Opções como `draft_prs`, `steps_per_cycle` e `task_timeout_minutes` valem para todos os repositórios no topo do `config.json`, ou só para um quando estão dentro dele.
+
 ## Ajustes avançados (variáveis de ambiente)
 
 | Variável | Padrão |
