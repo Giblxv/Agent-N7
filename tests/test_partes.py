@@ -77,7 +77,7 @@ class Scripts(unittest.TestCase):
     def test_nome_que_ninguem_criou_nem_importou(self):
         certo = ("import os\nfrom a import b as c\ntry:\n    import json\nexcept ImportError:\n    json = None\n"
                  "def f(x, *y, **z):\n    global novo\n    novo = [w for w in y if (k := w)]\n    return os, c, json, x, z, k\n"
-                 "def top(q):\n    r = q\n    return r\nclass A:\n    v = 1\n    u = v\n    def g(self):\n        return __class__, super().g(), novo, __file__\n"
+                 "def top(so_aqui):\n    itme = so_aqui\n    return itme\nclass A:\n    v = 1\n    u = v\n    def g(self):\n        return __class__, super().g(), novo, __file__\n"
                  "for i in range(3):\n    print(i)\nmatch i:\n    case {'a': q}:\n        print(q)\n")
         self.assertEqual(self.erros({}, {
             "a.py": certo, "b.py": "from x import *\nprint(veio_do_import)\n",
