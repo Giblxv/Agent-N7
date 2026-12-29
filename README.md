@@ -1,14 +1,11 @@
 # Agente N7: melhora seus repositórios usando os créditos diários da Manus
 
-Todo dia o agente roda sozinho no GitHub Actions (de graça) e faz o seguinte:
+O agente roda sozinho no GitHub Actions, de graça, enquanto houver créditos na sua conta da Manus. Cada repositório da lista segue um de dois modos:
 
-1. Escolhe um repositório da sua lista. A ordem muda a cada dia.
-2. Clona o código e envia para a Manus como anexo.
-3. Pede melhorias e recebe os arquivos alterados.
-4. Cria um branch `manus/AAAAMMDD-...`, roda seus testes (se você configurar) e abre um **Pull Request em rascunho**.
-5. Quando uma chave da Manus fica sem créditos (ou é recusada), passa para a próxima chave e refaz a mesma tarefa. No dia seguinte, volta a começar pela chave 1, que já tem créditos novos.
+- **Contínuo** (`"mode": "continuous"`, o que o Autorip usa): ciclos um atrás do outro. Em cada um, a Manus pesquisa algo novo para melhorar, faz, testa e entrega. Tudo se junta num único **Pull Request em rascunho**, com um comentário por ciclo.
+- **Um PR por dia** (o padrão): a Manus recebe o código em anexo, devolve os arquivos melhorados, e cada tarefa vira um **Pull Request em rascunho** só dela.
 
-Nada vai direto para a `main`. Você revisa cada PR e decide se faz merge.
+O agente confere o que a Manus entrega antes de enviar. Nada vai direto para a `main`: você revisa o PR e decide se faz o merge.
 
 **Acompanhe pelo [painel](state/PAINEL.md):** ele mostra se o agente está trabalhando ou em pausa, os últimos ciclos, o que entrou e quantos créditos cada um gastou. A página de cada execução, em **Actions**, traz o resumo do que ela fez.
 
@@ -20,8 +17,7 @@ No GitHub, abra **este repositório → Settings → Secrets and variables → A
 
 | Nome | Valor |
 |---|---|
-| `MANUS_API_KEYS` | sua chave. Se tiver várias contas, coloque todas separadas por vírgula: `chave1,chave2` |
-| ou `MANUS_API_KEY_1`, `MANUS_API_KEY_2`, ... até `_10` | uma chave em cada segredo, se preferir |
+| `MANUS_API_KEYS` (ou `MANUS_API_KEY_1`) | sua chave |
 | `GH_PAT` | um token do GitHub (veja abaixo) |
 
 ### 2. Token do GitHub (`GH_PAT`)
@@ -251,7 +247,7 @@ Para variar os temas, a cada ciclo o agente proíbe as áreas dos últimos ciclo
 O histórico de tarefas fica em `state/history.json`. O agente usa esse histórico para não pedir a mesma melhoria duas vezes.
 
 ## Observações
-- **Créditos:** a Manus libera 300 créditos grátis todo dia às 9h. O agente roda a cada 15 minutos e vai fazendo tarefas até os créditos acabarem. Uma tarefa costuma gastar algumas dezenas de créditos, mais em repositórios grandes. Para gastar menos por tarefa, diminua `max_context_bytes`. Confira no painel da Manus se as chamadas pela API usam esses créditos diários.
+- **Créditos:** a Manus libera 300 créditos grátis todo dia às 9h, até um teto de 1.500 por mês, que zera no dia 1. Por isso o agente costuma trabalhar no começo do mês e esperar o resto dele. Ele roda a cada 15 minutos e vai fazendo tarefas até os créditos acabarem. Uma tarefa costuma gastar algumas dezenas de créditos, mais em repositórios grandes. Para gastar menos por tarefa, diminua `max_context_bytes`.
 - **Conectores:** em repositório público, a tarefa roda sem os conectores (e-mail, agenda e outros) ligados na sua conta da Manus, porque ela não precisa deles.
 - **Segurança:** os testes rodam o código gerado sem chaves, senhas ou tokens no ambiente, e caminhos fora do repositório são ignorados. Mesmo assim, revise todo PR antes do merge.
 - **Quando algo precisa de você** (token do GitHub vencido, chave da Manus recusada, repositório arquivado), ele abre uma issue neste repositório citando você, que o GitHub manda por e-mail e para o app do celular, e a fecha quando o problema acaba. O aviso também aparece no topo do [painel](state/PAINEL.md) e da página da execução. O agente não gasta créditos enquanto isso.
