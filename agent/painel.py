@@ -3,6 +3,7 @@ import datetime as dt
 import os
 
 import history
+import settings
 from registro import BRASILIA, clean, log, step_summary, when
 from resposta import quiet
 from settings import ROOT
@@ -30,10 +31,12 @@ def _day(run):
     return f"{moment.astimezone(BRASILIA):%d/%m %H:%M}" if moment else "?"
 
 
-def situation(state, cfg):
+def situation(state, cfg, repo=None):
+    """O que o agente está fazendo. Com repo, do ponto de vista de quem pergunta no PR daquele repositório."""
     if cfg.get("pausado"):
         return '⏸️ Pausado por você (`"pausado": true` no config.json). Para voltar, troque para `false`.'
-    if state.get("pausado_pelo_dono"):
+    names = [repo] if repo else [r["repo"] for r in settings.repos(cfg)] if cfg.get("repos") else []
+    if names and set(names) <= set(state.get("pausados", [])):
         return '⏸️ Pausado pelo seu comentário no PR. Para voltar, comente "agente: continuar".'
     if state.get("pendente"):
         started = dt.datetime.fromtimestamp(state["pendente"].get("inicio") or 0, dt.timezone.utc)
@@ -138,6 +141,8 @@ def render(state, cfg):
         good = sum(r.get("result") in history.DONE for r in mine)
         spent = [r["credits"] for r in mine if isinstance(r.get("credits"), (int, float))]
         lines += ["", f"## {repo}", "", f"- **Aproveitamento:** {good} de {len(mine)} tarefas recentes viraram código."]
+        if repo in state.get("pausados", []):
+            lines.append('- **Pausado** pelo seu comentário no PR. Para voltar, comente "agente: continuar".')
         total = state.get("cycles", {}).get(repo)
         if total:
             lines.append(f"- **Ciclos desde o começo:** {total}.")

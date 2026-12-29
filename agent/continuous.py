@@ -16,6 +16,7 @@ ciclos (ex.: 250) ser atingido, ou o tempo máximo da execução acabar. Na exec
 seguinte (no dia seguinte, com créditos novos) ele continua de onde parou.
 """
 import base64
+import collections
 import datetime as dt
 import json
 import os
@@ -718,7 +719,7 @@ def record(state, repo_cfg, rec, pending, github):
     state.setdefault("cycles", {})[rec["repo"]] = rec["cycle"]
     history.add_run(state, rec)
     if rec["result"] == "commit":
-        history.solved(state, "falhas")
+        history.solved(state, f"falhas de {rec['repo']}")
     log(f"Ciclo {rec['cycle']}/{total_label(int(repo_cfg['cycles_total']))} terminou: {rec['result']}")
 
 
@@ -727,17 +728,14 @@ def listen(repo_cfg, github, state, cfg):
     repo = repo_cfg["repo"]
     dono.note_pr(repo, github, state)
     dono.send_late(repo, github, state)
-    dono.paused(repo, github, state)
+    dono.note_pause(repo, github, state)
     undo_cycles(repo_cfg, github, state)
-    dono.answer(repo, github, state, painel.situation(state, cfg))
+    dono.answer(repo, github, state, painel.situation(state, cfg, repo))
     history.save(state)
 
 
-def paused_now(state, github):
-    """O dono pediu pausa, no PR ou no config.json, depois que esta execução começou?"""
-    if state.get("pausado_pelo_dono"):
-        log('Pausado pelo seu comentário no PR. Para voltar, comente "agente: continuar".')
-        return True
+def paused_now(github):
+    """O dono pôs "pausado": true no config.json depois que esta execução começou?"""
     home = os.environ.get("GITHUB_REPOSITORY")  # o repositório do próprio agente, no GitHub Actions
     if not home:
         return False
@@ -751,15 +749,24 @@ def paused_now(state, github):
     return False
 
 
-def run_continuous(repo_cfg, clients, github, cfg, state, dry_run, deadline):
-    """Roda ciclos um atrás do outro, uma chave por vez. Devolve as chaves que ainda têm créditos."""
-    repo = repo_cfg["repo"]
-    total = int(repo_cfg["cycles_total"])
+def next_repo(repos, state, out):
+    """O repositório do próximo ciclo: entre os que podem trabalhar, o que está há mais tempo sem um. None se nenhum."""
+    def can_work(r):
+        total = int(r["cycles_total"])
+        return (r["repo"] not in out and r["repo"] not in state.get("pausados", [])
+                and not (total and state["cycles"].get(r["repo"], 0) >= total))
+    last = {run.get("repo"): i for i, run in enumerate(state["runs"])}
+    return min(filter(can_work, repos), key=lambda r: last.get(r["repo"], -1), default=None)
+
+
+def run_continuous(repos, clients, github, cfg, state, dry_run, deadline):
+    """Roda ciclos um atrás do outro, uma chave por vez. Com mais de um repositório, eles se revezam a cada ciclo."""
     counters = state.setdefault("cycles", {})
     max_now = int(cfg.get("max_cycles_per_run") or 0)
-    ki = 0
-    fails_in_row = done_now = not_started = 0
-    while not total or counters.get(repo, 0) < total:
+    ki = done_now = 0
+    out = set()  # os que não têm mais o que fazer nesta execução
+    fails, not_started = collections.Counter(), collections.Counter()
+    while True:
         if ki >= len(clients):
             reason = "a Manus recusou a chave" if all(c.rejected for c in clients) else "sem créditos"
             until = history.pause_until_reset(state, cfg, [c.next_refresh for c in clients], reason)
@@ -775,18 +782,29 @@ def run_continuous(repo_cfg, clients, github, cfg, state, dry_run, deadline):
             log("Tempo máximo desta execução atingido. Continua na próxima.")
             break
         if not dry_run:
-            listen(repo_cfg, github, state, cfg)
-            if paused_now(state, github):
+            for r in repos:
+                listen(r, github, state, cfg)
+            if paused_now(github):
                 break
+        repo_cfg = next_repo(repos, state, out)
+        if not repo_cfg:
+            for r in repos:
+                if r["repo"] in state.get("pausados", []):
+                    log(f'{r["repo"]}: pausado pelo seu comentário no PR. Para voltar, comente "agente: continuar".')
+                elif int(r["cycles_total"]) and counters.get(r["repo"], 0) >= int(r["cycles_total"]):
+                    log(f"{r['repo']}: meta de {r['cycles_total']} ciclos concluída!")
+            break
+        repo, total = repo_cfg["repo"], int(repo_cfg["cycles_total"])
         cycle = counters.get(repo, 0) + 1
         try:
             if not dry_run:
                 clients[ki].check_credits()
                 state["saldo"] = clients[ki].balance
-            with group(f"Ciclo {cycle}/{total_label(total)}"):
+            with group(f"{repo}: ciclo {cycle}/{total_label(total)}"):
                 log(f"Ciclo {cycle}/{total_label(total)} usando a chave #{ki + 1} de {len(clients)}")
                 if not start_cycle(repo_cfg, clients[ki], github, state, cycle, dry_run):
-                    break
+                    out.add(repo)
+                    continue
                 pending = state["pendente"]
                 rec = pendente.finish(repo_cfg, clients[ki], github, state, deadline, finish_cycle, fix_request)
             if rec is None:
@@ -799,29 +817,31 @@ def run_continuous(repo_cfg, clients, github, cfg, state, dry_run, deadline):
             continue
         except (ConfigError, GitHubDenied) as e:
             history.warn(state, repo, str(e))
-            history.retry_later(state, 60)
-            break
+            out.add(repo)
+            if not next_repo(repos, state, out):
+                history.retry_later(state, 60)
+            continue
         except Exception as e:  # noqa: BLE001
             # Nada foi pago ainda. Não conta como ciclo, para uma queda longa não encher o histórico de falhas.
-            not_started += 1
+            not_started[repo] += 1
             log(f"Não consegui começar o ciclo {cycle}: {e}")
-            if not_started < 3:
+            if not_started[repo] < 3:
                 time.sleep(RETRY_S * 6)
                 continue
             if isinstance(e, ManusError) and not isinstance(e, ManusTransient):
                 history.warn(state, "Manus", f"A Manus está recusando as tarefas: {str(e)[:300]}")
-            log(f"Alguma coisa está fora do ar. Próxima tentativa {when(history.retry_later(state))}.")
-            break
+            out.add(repo)
+            if not next_repo(repos, state, out):
+                log(f"Alguma coisa está fora do ar. Próxima tentativa {when(history.retry_later(state))}.")
+            continue
         record(state, repo_cfg, rec, pending, github)
         done_now += 1
-        fails_in_row = 0 if rec["result"] == "commit" else fails_in_row + 1
-        if fails_in_row >= int(cfg.get("max_failures_in_row", 5)):
+        fails[repo] = 0 if rec["result"] == "commit" else fails[repo] + 1
+        if fails[repo] >= int(cfg.get("max_failures_in_row", 5)):
             # Sem pausa longa: a pausa até a renovação só acontece quando TODAS as chaves
-            # ficam sem créditos. Aqui a execução só termina e a próxima recomeça em minutos.
-            log(f"{fails_in_row} falhas seguidas; encerrando esta execução. A próxima recomeça em seguida.")
-            history.warn(state, "falhas", f"Os últimos {fails_in_row} ciclos de {repo} gastaram créditos e nada entrou. "
-                                          f"O motivo do último: {rec['result'][:200]}. Se continuar, pause o agente.")
-            break
-    if total and counters.get(repo, 0) >= total:
-        log(f"{repo}: meta de {total} ciclos concluída!")
-    return clients[ki:]
+            # ficam sem créditos. Aqui ele só sai desta execução e a próxima recomeça em minutos.
+            log(f"{fails[repo]} falhas seguidas em {repo}; ele fica para a próxima execução.")
+            history.warn(state, f"falhas de {repo}",
+                         f"Os últimos {fails[repo]} ciclos de {repo} gastaram créditos e nada entrou. "
+                         f"O motivo do último: {rec['result'][:200]}. Se continuar, pause o agente.")
+            out.add(repo)

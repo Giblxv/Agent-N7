@@ -3,6 +3,7 @@ import base64
 import unittest
 
 from apoio import REPO, sh
+import painel
 from test_ciclo import CRIAR, MENSAGEM, NOVO, Base
 
 
@@ -405,6 +406,54 @@ class Conversa(Base):
         m.github.conversa = [(1, "OWNER", "agente: pausar")]
         m.roda()
         self.assertIn("A tarefa que já está na Manus termina antes", m.github.comentarios[-1][1], m.saida)
+
+
+class VariosRepositorios(Base):
+    def ordem(self, m):
+        return [r["repo"].split("/")[1] for r in m.estado()["runs"]]
+
+    def dois(self, quantos=2, **cfg):
+        m = self.mundo({"cycles_total": quantos}, **cfg)
+        outro = m.outro_repo(cycles_total=quantos)
+        for i in range(quantos * 2):
+            m.entrega_patch({f"n{i}.py": f"n = {i}\n"})
+        return m, outro
+
+    def test_se_revezam_a_cada_ciclo(self):
+        m, outro = self.dois()
+        m.roda()
+        self.assertEqual(self.ordem(m), ["projeto", "outro", "projeto", "outro"], m.saida)
+        self.assertEqual((len(m.github.prs), len(outro.prs)), (1, 1))
+        self.assertIn("## dono/outro", m.painel())
+
+    def test_um_que_o_token_nao_enxerga_nao_para_o_outro(self):
+        m, outro = self.dois(1)
+        outro.repo = "dono/sumiu"
+        m.cfg["repos"].reverse()
+        m.roda()
+        self.assertEqual(self.ordem(m), ["projeto"], m.saida)
+        self.assertIn("não enxerga dono/outro", m.painel())
+        self.assertNotIn("esperar_ate", m.estado())
+
+    def test_pausar_no_pr_de_um_nao_pausa_o_outro(self):
+        m, outro = self.dois(3, max_cycles_per_run=2)
+        m.roda()
+        m.github.conversa = [(1, "OWNER", "agente: pausar")]
+        outro.conversa = [(2, "OWNER", "agente: continuar")]
+        m.roda()
+        self.assertEqual(self.ordem(m), ["projeto", "outro", "outro", "outro"], m.saida)
+        self.assertIn("**Pausado** pelo seu comentário", m.painel())
+        self.assertNotIn("⏸️", m.painel())
+        self.assertIn("Pausado.", m.github.comentarios[-1][1])
+        self.assertIn("Pausado pelo seu comentário", painel.situation(m.estado(), m.cfg, "dono/projeto"))
+
+    def test_o_de_um_pr_por_dia_nao_espera_o_continuo_acabar(self):
+        m = self.mundo({"cycles_total": 0}, max_cycles_per_run=1)
+        m.outro_repo(mode="pr")
+        m.manus.entrega('```json\n{"title": "T", "files": [{"path": "novo.py", "content": "a = 1\\n"}]}\n```')
+        m.entrega_patch({"b.py": "b = 1\n"})
+        m.roda()
+        self.assertEqual(self.ordem(m), ["outro", "projeto"], m.saida)
 
 
 del Base  # senão o unittest também procuraria testes nela por aqui

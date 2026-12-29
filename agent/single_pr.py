@@ -181,7 +181,7 @@ def worked_today(state):
             and history.run_time(r) and history.run_time(r).astimezone(BRASILIA).date() == today()}
 
 
-def run_queue(repos, clients, github, cfg, state, dry_run, deadline):
+def run_queue(repos, clients, github, cfg, state, dry_run, deadline, pause=True):
     # Rodízio: cada dia começa por um repositório diferente. Cada um é trabalhado no máximo uma vez
     # por dia, para não abrir PRs conflitantes no mesmo código.
     offset = today().toordinal() % len(repos)
@@ -221,6 +221,6 @@ def run_queue(repos, clients, github, cfg, state, dry_run, deadline):
             qi += 1
             if rec:
                 record(state, repo_cfg, rec, pending, github)
-    if not dry_run and qi < len(queue):
+    if pause and not dry_run and qi < len(queue):
         until = history.pause_until_reset(state, cfg, [c.next_refresh for c in clients])
         log(f"Os outros repositórios ficam para {when(until)}.")

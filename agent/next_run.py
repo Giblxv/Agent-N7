@@ -22,8 +22,6 @@ def seconds_to_wait():
     if state.get("pendente"):
         # Há uma tarefa paga esperando para ser buscada: não espera a pausa por créditos.
         return int(max(MINIMO, (later - now).total_seconds() + 60 if later else 0))
-    if state.get("pausado_pelo_dono"):
-        return MAXIMO  # quem percebe o "agente: continuar" é o agendamento
     # A pausa por créditos e a espera por algo fora do ar valem para todos os repositórios.
     until = [moment for moment in (history.paused_until(state), later) if moment]
     wait = max([(moment - now).total_seconds() + 60 for moment in until] or [0])
@@ -38,7 +36,9 @@ def _next_work(cfg, state, now):
     for repo in settings.repos(cfg):
         if repo.get("mode") == "continuous":
             total = int(repo["cycles_total"])
-            waits.append(MAXIMO if total and state.get("cycles", {}).get(repo["repo"], 0) >= total else 0)
+            met = total and state.get("cycles", {}).get(repo["repo"], 0) >= total
+            # Pausado no PR: quem percebe o "agente: continuar" é o agendamento.
+            waits.append(MAXIMO if met or repo["repo"] in state.get("pausados", []) else 0)
         else:
             waits.append((tomorrow - now).total_seconds() if repo["repo"] in done_today else 0)
     return min(waits or [MAXIMO])

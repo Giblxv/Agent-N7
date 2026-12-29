@@ -57,14 +57,13 @@ def work(repos, clients, github, cfg, state, deadline):
     if not DRY_RUN and (not pendente.collect(repos, clients, github, state, deadline, modes)
                         or still_paused(state, clients)):
         return
-    for repo_cfg in repos:
-        if repo_cfg.get("mode") == "continuous":
-            clients = continuous.run_continuous(repo_cfg, clients, github, cfg, state, DRY_RUN, deadline)
-            if not clients:
-                return
     single = [r for r in repos if r.get("mode") != "continuous"]
+    endless = [r for r in repos if r.get("mode") == "continuous"]
     if single:
-        single_pr.run_queue(single, clients, github, cfg, state, DRY_RUN, deadline)
+        # Primeiro os de um PR por dia, que têm fim. Os contínuos gastariam tudo antes de chegar a vez deles.
+        single_pr.run_queue(single, clients, github, cfg, state, DRY_RUN, deadline, pause=not endless)
+    if endless and not state.get("pendente"):
+        continuous.run_continuous(endless, clients, github, cfg, state, DRY_RUN, deadline)
 
 
 def rest(cfg):

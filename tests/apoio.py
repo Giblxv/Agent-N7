@@ -202,9 +202,11 @@ class Manus(Servidor):
 
 
 class GitHubFalso(Servidor):
-    def __init__(self, bare):
+    def __init__(self, bare, repo=REPO):
         super().__init__()
         self.bare = bare
+        self.repo = repo
+        self.outros = {}  # nome -> GitHubFalso de outro repositório do mesmo dono
         self.prs = []
         self.comentarios = []
         self.privado = self.arquivado = False
@@ -226,7 +228,10 @@ class GitHubFalso(Servidor):
         return sh("git", "rev-parse", "--verify", "-q", ref, cwd=self.bare, check=False).strip()
 
     def atende(self, metodo, rota, params, corpo, headers):
-        base = f"/repos/{REPO}"
+        outro = self.outros.get("/".join(rota.split("/")[2:4]))
+        if outro:
+            return outro.atende(metodo, rota, params, corpo, headers)
+        base = f"/repos/{self.repo}"
         if rota == base:
             return 200, {"default_branch": "main", "private": self.privado, "archived": self.arquivado,
                          "permissions": {"push": True}}
@@ -279,7 +284,7 @@ class GitHubFalso(Servidor):
     def abre_pr(self, head, title="PR", base="main", body="", draft=True):
         n = len(self.prs) + 1
         pr = {"number": n, "state": "open", "title": title, "body": body, "draft": draft, "merged_at": None,
-              "html_url": f"https://github.com/{REPO}/pull/{n}", "head": {"ref": head, "sha": self.sha(head)},
+              "html_url": f"https://github.com/{self.repo}/pull/{n}", "head": {"ref": head, "sha": self.sha(head)},
               "base": {"ref": base}}
         self.prs.append(pr)
         return pr
@@ -302,6 +307,14 @@ class Mundo:
         self.publica(arquivos or {"README.md": "# Projeto\n", "app.py": "def soma(a, b):\n    return a + b\n"})
         self.manus = Manus()
         self.github = GitHubFalso(self.bare)
+
+    def outro_repo(self, nome="dono/outro", **repo_cfg):
+        """Mais um repositório no config.json, com cópia do conteúdo do primeiro. Devolve o GitHub falso dele."""
+        bare = self.dir / "github" / f"{nome}.git"
+        sh("git", "clone", "-q", "--bare", str(self.bare), str(bare))
+        self.cfg["repos"].append({"repo": nome, "mode": "continuous", "cycles_total": 1, **repo_cfg})
+        self.github.outros[nome] = GitHubFalso(bare, nome)
+        return self.github.outros[nome]
 
     def grava(self, arquivos):
         for nome, conteudo in arquivos.items():
@@ -393,7 +406,8 @@ class Mundo:
 
     def fecha(self):
         self.manus.fecha()
-        self.github.fecha()
+        for servidor in (self.github, *self.github.outros.values()):
+            servidor.fecha()
         shutil.rmtree(self.dir, ignore_errors=True)
         fora = list(dict.fromkeys(self.manus.violacoes + self.github.violacoes))
         if fora:

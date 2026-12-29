@@ -97,22 +97,20 @@ def undo_requests(repo, github, state):
     return [(i, [int(n) for n in re.findall(r"\d+", m.group(1))][:20]) for i, m in asked if m]
 
 
-def paused(repo, github, state):
-    """O último comando do dono no PR mais recente foi "agente: pausar"? A resposta fica no histórico."""
+def note_pause(repo, github, state):
+    """Anota em state["pausados"] se o último comando do dono no PR deste repositório foi "agente: pausar"."""
     number = _last_pr_number(repo, state)
     if not number:
-        return False
+        return
     try:
         commands = [_command(text) for _, text in _messages(repo, github, number)]
         orders = [c for c in commands if c in ("pausar", "continuar")]
     except Exception as e:  # noqa: BLE001
         log("Aviso: não consegui ler os comentários do PR:", e)
-        return bool(state.get("pausado_pelo_dono"))
-    if orders and orders[-1] == "pausar":
-        state["pausado_pelo_dono"] = True
-    elif orders:
-        state.pop("pausado_pelo_dono", None)
-    return bool(state.get("pausado_pelo_dono"))  # sem comando recente, continua como estava
+        return
+    if orders:  # sem comando recente, continua como estava
+        others = [r for r in state.get("pausados", []) if r != repo]
+        state["pausados"] = [*others, repo] if orders[-1] == "pausar" else others
 
 
 def answer(repo, github, state, situation):
