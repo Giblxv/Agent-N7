@@ -1,0 +1,1317 @@
+{
+ "rotas": {
+  "POST /v2/task.create": {
+   "params": {},
+   "pedido": {
+    "type": "object",
+    "required": [
+     "message"
+    ],
+    "properties": {
+     "message": {
+      "$ref": "Message"
+     },
+     "website": {
+      "type": "object",
+      "required": [
+       "id"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      }
+     },
+     "project_id": {
+      "type": "string"
+     },
+     "locale": {
+      "type": "string"
+     },
+     "interactive_mode": {
+      "type": "boolean",
+      "default": false
+     },
+     "client_capabilities": {
+      "type": "object",
+      "properties": {
+       "elicitation": {
+        "type": "object",
+        "properties": {
+         "form": {
+          "type": "object"
+         }
+        }
+       },
+       "info": {
+        "type": "object"
+       }
+      }
+     },
+     "hide_in_task_list": {
+      "type": "boolean",
+      "default": false
+     },
+     "share_visibility": {
+      "type": "string",
+      "enum": [
+       "private",
+       "team",
+       "public"
+      ],
+      "default": "private"
+     },
+     "agent_profile": {
+      "type": "string",
+      "default": "standard",
+      "anyOf": [
+       {
+        "enum": [
+         "standard",
+         "lite",
+         "max",
+         "flex",
+         "max-medium",
+         "max-high",
+         "max-extra",
+         "max-ultra"
+        ]
+       },
+       {
+        "pattern": "^(?:(?:manus-)?[0-9]+(?:\\.[0-9]+)+(?:-(?:standard|lite|max(?:-(?:medium|high|extra|ultra))?))?)?$"
+       }
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "async_title": {
+      "type": "boolean",
+      "default": false
+     },
+     "structured_output_schema": {
+      "type": "object"
+     },
+     "clear_connectors": {
+      "type": "boolean",
+      "default": false
+     },
+     "execution_environment": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "device",
+         "sandbox"
+        ]
+       },
+       "device_id": {
+        "type": "string"
+       },
+       "working_directory": {
+        "type": "string"
+       },
+       "worktree": {
+        "type": "boolean",
+        "default": false
+       }
+      }
+     }
+    }
+   },
+   "resposta": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "request_id": {
+      "type": "string"
+     },
+     "task_id": {
+      "type": "string"
+     },
+     "task_title": {
+      "type": "string"
+     },
+     "task_url": {
+      "type": "string"
+     },
+     "share_url": {
+      "type": "string"
+     },
+     "share_visibility": {
+      "type": "string",
+      "enum": [
+       "private",
+       "team",
+       "public"
+      ]
+     }
+    }
+   }
+  },
+  "GET /v2/task.detail": {
+   "params": {
+    "task_id": {
+     "type": "string",
+     "obrigatorio": true
+    }
+   },
+   "resposta": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "request_id": {
+      "type": "string"
+     },
+     "task": {
+      "$ref": "Task"
+     }
+    }
+   }
+  },
+  "GET /v2/task.list": {
+   "params": {
+    "limit": {
+     "type": "integer",
+     "obrigatorio": false
+    },
+    "cursor": {
+     "type": "string",
+     "obrigatorio": false
+    },
+    "order": {
+     "type": "string",
+     "enum": [
+      "asc",
+      "desc"
+     ],
+     "obrigatorio": false
+    },
+    "scope": {
+     "type": "string",
+     "enum": [
+      "all",
+      "agent_subtask",
+      "project",
+      "standard"
+     ],
+     "obrigatorio": false
+    },
+    "agent_id": {
+     "type": "string",
+     "obrigatorio": false
+    },
+    "project_id": {
+     "type": "string",
+     "obrigatorio": false
+    },
+    "oauth_client_id": {
+     "type": "string",
+     "obrigatorio": false
+    },
+    "api_key_id": {
+     "type": "string",
+     "obrigatorio": false
+    },
+    "include_deleted": {
+     "type": "boolean",
+     "obrigatorio": false
+    },
+    "is_archived": {
+     "type": "boolean",
+     "obrigatorio": false
+    },
+    "sort": {
+     "type": "string",
+     "enum": [
+      "created_at",
+      "last_activity"
+     ],
+     "obrigatorio": false
+    },
+    "owner_ids": {
+     "type": "array",
+     "maxItems": 100,
+     "items": {
+      "type": "string"
+     },
+     "obrigatorio": false
+    },
+    "owned_only": {
+     "type": "boolean",
+     "obrigatorio": false
+    },
+    "participant_id": {
+     "type": "string",
+     "obrigatorio": false
+    },
+    "keyword": {
+     "type": "string",
+     "obrigatorio": false
+    },
+    "status": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "waiting",
+       "running",
+       "stopped",
+       "error"
+      ]
+     },
+     "obrigatorio": false
+    },
+    "is_favorite": {
+     "type": "boolean",
+     "obrigatorio": false
+    },
+    "is_shared": {
+     "type": "boolean",
+     "obrigatorio": false
+    }
+   },
+   "resposta": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "request_id": {
+      "type": "string"
+     },
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "Task"
+      }
+     },
+     "has_more": {
+      "type": "boolean"
+     },
+     "next_cursor": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "POST /v2/task.stop": {
+   "params": {},
+   "pedido": {
+    "type": "object",
+    "required": [
+     "task_id"
+    ],
+    "properties": {
+     "task_id": {
+      "type": "string"
+     }
+    }
+   },
+   "resposta": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "request_id": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "POST /v2/task.sendMessage": {
+   "params": {},
+   "pedido": {
+    "type": "object",
+    "required": [
+     "task_id",
+     "message"
+    ],
+    "properties": {
+     "task_id": {
+      "type": "string"
+     },
+     "message": {
+      "$ref": "Message"
+     },
+     "agent_profile": {
+      "type": "string",
+      "anyOf": [
+       {
+        "enum": [
+         "standard",
+         "lite",
+         "max",
+         "flex",
+         "max-medium",
+         "max-high",
+         "max-extra",
+         "max-ultra"
+        ]
+       },
+       {
+        "pattern": "^(?:(?:manus-)?[0-9]+(?:\\.[0-9]+)+(?:-(?:standard|lite|max(?:-(?:medium|high|extra|ultra))?))?)?$"
+       }
+      ]
+     },
+     "structured_output_schema": {
+      "type": "object"
+     },
+     "clear_connectors": {
+      "type": "boolean",
+      "default": false
+     },
+     "delivery_mode": {
+      "type": "string",
+      "enum": [
+       "interrupt",
+       "steer",
+       "queue"
+      ],
+      "default": "interrupt"
+     }
+    }
+   },
+   "resposta": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "request_id": {
+      "type": "string"
+     },
+     "task_id": {
+      "type": "string"
+     },
+     "delivery_mode": {
+      "type": "string",
+      "enum": [
+       "interrupt",
+       "steer",
+       "queue"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "delivered",
+       "pending_owner_review"
+      ]
+     }
+    }
+   }
+  },
+  "GET /v2/task.listMessages": {
+   "params": {
+    "task_id": {
+     "type": "string",
+     "obrigatorio": true
+    },
+    "limit": {
+     "type": "integer",
+     "obrigatorio": false
+    },
+    "cursor": {
+     "type": "string",
+     "obrigatorio": false
+    },
+    "start_event_id": {
+     "type": "string",
+     "obrigatorio": false
+    },
+    "order": {
+     "type": "string",
+     "enum": [
+      "asc",
+      "desc"
+     ],
+     "obrigatorio": false
+    },
+    "verbose": {
+     "type": "boolean",
+     "obrigatorio": false
+    },
+    "slides_format": {
+     "type": "string",
+     "enum": [
+      "html",
+      "pptx"
+     ],
+     "obrigatorio": false
+    },
+    "markdown_format": {
+     "type": "string",
+     "enum": [
+      "markdown",
+      "pdf",
+      "docx"
+     ],
+     "obrigatorio": false
+    },
+    "include_cover": {
+     "type": "boolean",
+     "obrigatorio": false
+    }
+   },
+   "resposta": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "request_id": {
+      "type": "string"
+     },
+     "task_id": {
+      "type": "string"
+     },
+     "messages": {
+      "type": "array",
+      "items": {
+       "$ref": "TaskEvent"
+      }
+     },
+     "has_more": {
+      "type": "boolean"
+     },
+     "next_cursor": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "GET /v2/usage.availableCredits": {
+   "params": {},
+   "resposta": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "request_id": {
+      "type": "string"
+     },
+     "total_credits": {
+      "type": "integer"
+     },
+     "free_credits": {
+      "type": "integer"
+     },
+     "periodic_credits": {
+      "type": "integer"
+     },
+     "addon_credits": {
+      "type": "integer"
+     },
+     "pro_monthly_credits": {
+      "type": "integer"
+     },
+     "event_credits": {
+      "type": "integer"
+     },
+     "refresh_credits": {
+      "type": "integer"
+     },
+     "max_refresh_credits": {
+      "type": "integer"
+     },
+     "next_refresh_time": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+     },
+     "refresh_interval": {
+      "type": "string",
+      "enum": [
+       "daily",
+       "weekly",
+       ""
+      ]
+     },
+     "current_period_end": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+     }
+    }
+   }
+  },
+  "GET /v2/skill.list": {
+   "params": {
+    "project_id": {
+     "type": "string",
+     "obrigatorio": false
+    },
+    "scope": {
+     "type": "string",
+     "enum": [
+      "team"
+     ],
+     "obrigatorio": false
+    }
+   },
+   "resposta": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "request_id": {
+      "type": "string"
+     },
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "Skill"
+      }
+     }
+    }
+   }
+  }
+ },
+ "tipos": {
+  "Message": {
+   "type": "object",
+   "required": [
+    "content"
+   ],
+   "properties": {
+    "content": {
+     "oneOf": [
+      {
+       "type": "array",
+       "items": {
+        "$ref": "ContentPart"
+       }
+      },
+      {
+       "type": "string"
+      }
+     ]
+    },
+    "connectors": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "enable_skills": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "force_skills": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "task_references": {
+     "type": "array",
+     "maxItems": 20,
+     "items": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{22}$"
+     }
+    }
+   }
+  },
+  "ContentPart": {
+   "oneOf": [
+    {
+     "type": "object",
+     "required": [
+      "type",
+      "text"
+     ],
+     "properties": {
+      "type": {
+       "type": "string",
+       "enum": [
+        "text"
+       ]
+      },
+      "text": {
+       "type": "string"
+      },
+      "visibility": {
+       "type": "string",
+       "enum": [
+        "visible",
+        "hidden"
+       ],
+       "default": "visible"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "type"
+     ],
+     "properties": {
+      "type": {
+       "type": "string",
+       "enum": [
+        "file"
+       ]
+      },
+      "file_id": {
+       "type": "string"
+      },
+      "file_url": {
+       "type": "string"
+      },
+      "file_data": {
+       "type": "string"
+      },
+      "filename": {
+       "type": "string"
+      },
+      "mime_type": {
+       "type": "string"
+      },
+      "visibility": {
+       "type": "string",
+       "enum": [
+        "visible"
+       ],
+       "default": "visible"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "type"
+     ],
+     "properties": {
+      "type": {
+       "type": "string",
+       "enum": [
+        "voice"
+       ]
+      },
+      "file_id": {
+       "type": "string"
+      },
+      "file_url": {
+       "type": "string"
+      },
+      "file_data": {
+       "type": "string"
+      },
+      "filename": {
+       "type": "string"
+      },
+      "mime_type": {
+       "type": "string"
+      },
+      "visibility": {
+       "type": "string",
+       "enum": [
+        "visible"
+       ],
+       "default": "visible"
+      }
+     }
+    }
+   ]
+  },
+  "Task": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "running",
+      "stopped",
+      "waiting",
+      "error",
+      "deleted"
+     ]
+    },
+    "created_at": {
+     "type": "integer",
+     "format": "int64"
+    },
+    "updated_at": {
+     "type": "integer",
+     "format": "int64"
+    },
+    "task_type": {
+     "type": "string",
+     "enum": [
+      "standard",
+      "project",
+      "agent_subtask"
+     ]
+    },
+    "share_visibility": {
+     "type": "string",
+     "enum": [
+      "private",
+      "team",
+      "public"
+     ]
+    },
+    "title": {
+     "type": "string"
+    },
+    "credit_usage": {
+     "type": "integer",
+     "format": "int32"
+    },
+    "task_url": {
+     "type": "string"
+    },
+    "created_by_api_key": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      }
+     }
+    },
+    "agent_profile": {
+     "type": "string"
+    },
+    "has_running_background_jobs": {
+     "type": "boolean"
+    },
+    "is_archived": {
+     "type": "boolean"
+    },
+    "is_unread": {
+     "type": "boolean"
+    },
+    "deleted_at": {
+     "type": "integer",
+     "format": "int64"
+    },
+    "owner": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      }
+     }
+    },
+    "project_id": {
+     "type": "string"
+    },
+    "last_activity_at": {
+     "type": "integer",
+     "format": "int64"
+    }
+   }
+  },
+  "TaskEvent": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "type": {
+     "type": "string",
+     "enum": [
+      "user_message",
+      "assistant_message",
+      "error_message",
+      "status_update",
+      "tool_used",
+      "plan_update",
+      "new_plan_step",
+      "explanation",
+      "user_stop",
+      "structured_output_result",
+      "addon_interaction"
+     ]
+    },
+    "timestamp": {
+     "type": "integer",
+     "format": "int64"
+    },
+    "user_message": {
+     "type": "object",
+     "properties": {
+      "content": {
+       "type": "string"
+      },
+      "message_type": {
+       "type": "string",
+       "enum": [
+        "text",
+        "voice"
+       ]
+      },
+      "attachments": {
+       "type": "array",
+       "items": {
+        "$ref": "TaskAttachment"
+       }
+      },
+      "hidden_content": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "sender": {
+       "type": "object",
+       "required": [
+        "user_id"
+       ],
+       "properties": {
+        "user_id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "avatar_url": {
+         "type": "string"
+        }
+       }
+      },
+      "source_task": {
+       "type": "object",
+       "required": [
+        "task_id"
+       ],
+       "properties": {
+        "task_id": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "agent_id": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "assistant_message": {
+     "type": "object",
+     "properties": {
+      "content": {
+       "type": "string"
+      },
+      "attachments": {
+       "type": "array",
+       "items": {
+        "$ref": "TaskAttachment"
+       }
+      },
+      "question_expectation": {
+       "type": "object",
+       "properties": {
+        "options": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "selection_mode": {
+         "type": "string",
+         "enum": [
+          "single",
+          "multiple"
+         ]
+        },
+        "response_method": {
+         "type": "string",
+         "enum": [
+          "send_message"
+         ]
+        }
+       }
+      },
+      "delivery_kind": {
+       "type": "string"
+      }
+     }
+    },
+    "error_message": {
+     "type": "object",
+     "properties": {
+      "error_type": {
+       "type": "string"
+      },
+      "content": {
+       "type": "string"
+      }
+     }
+    },
+    "status_update": {
+     "type": "object",
+     "properties": {
+      "agent_status": {
+       "type": "string",
+       "enum": [
+        "running",
+        "stopped",
+        "waiting",
+        "error"
+       ]
+      },
+      "status_detail": {
+       "type": "object",
+       "properties": {
+        "waiting_for_event_id": {
+         "type": "string"
+        },
+        "waiting_for_event_type": {
+         "type": "string"
+        },
+        "waiting_description": {
+         "type": "string"
+        },
+        "confirm_input_schema": {
+         "type": "object"
+        }
+       }
+      },
+      "brief": {
+       "type": "string"
+      },
+      "description": {
+       "type": "string"
+      }
+     }
+    },
+    "tool_used": {
+     "type": "object",
+     "properties": {
+      "tool": {
+       "type": "string"
+      },
+      "action_id": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "success",
+        "error",
+        "rollback",
+        "pending_confirmation"
+       ]
+      },
+      "brief": {
+       "type": "string"
+      },
+      "description": {
+       "type": "string"
+      },
+      "message": {
+       "type": "object",
+       "properties": {
+        "action": {
+         "type": "string"
+        },
+        "param": {
+         "type": "string"
+        }
+       }
+      },
+      "params": {
+       "type": "object"
+      },
+      "result": {
+       "type": "object"
+      }
+     }
+    },
+    "addon_interaction": {
+     "type": "object",
+     "properties": {
+      "event_id": {
+       "type": "string"
+      },
+      "card_id": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string"
+      },
+      "card_type": {
+       "type": "string"
+      },
+      "addon": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "display_name": {
+         "type": "string"
+        }
+       }
+      },
+      "title": {
+       "type": "string"
+      },
+      "elicitation": {
+       "type": "object"
+      },
+      "info": {
+       "type": "object",
+       "properties": {
+        "message": {
+         "type": "string"
+        },
+        "links": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "label": {
+            "type": "string"
+           },
+           "url": {
+            "type": "string"
+           }
+          }
+         }
+        },
+        "data": {
+         "type": "object"
+        }
+       }
+      },
+      "sensitive": {
+       "type": "boolean"
+      },
+      "display": {
+       "type": "object",
+       "properties": {
+        "media": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "type": {
+            "type": "string"
+           },
+           "url": {
+            "type": "string"
+           },
+           "alt": {
+            "type": "string"
+           },
+           "width": {
+            "type": "integer"
+           },
+           "height": {
+            "type": "integer"
+           }
+          }
+         }
+        },
+        "option_media": {
+         "type": "object"
+        }
+       }
+      },
+      "expires_at": {
+       "type": "string",
+       "pattern": "^[0-9]+$",
+       "format": "int64"
+      },
+      "expiry_action": {
+       "type": "string"
+      }
+     }
+    },
+    "plan_update": {
+     "type": "object",
+     "properties": {
+      "steps": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "status": {
+          "type": "string",
+          "enum": [
+           "todo",
+           "doing",
+           "done",
+           "failed"
+          ]
+         },
+         "title": {
+          "type": "string"
+         },
+         "started_at": {
+          "type": [
+           "integer",
+           "null"
+          ],
+          "format": "int64"
+         },
+         "end_at": {
+          "type": [
+           "integer",
+           "null"
+          ],
+          "format": "int64"
+         }
+        }
+       }
+      }
+     }
+    },
+    "new_plan_step": {
+     "type": "object",
+     "properties": {
+      "step_id": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      }
+     }
+    },
+    "explanation": {
+     "type": "object",
+     "properties": {
+      "content": {
+       "type": "string"
+      }
+     }
+    },
+    "structured_output_result": {
+     "type": "object",
+     "properties": {
+      "success": {
+       "type": "boolean"
+      },
+      "value": {
+       "type": "object"
+      },
+      "error": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "TaskAttachment": {
+   "type": "object",
+   "properties": {
+    "type": {
+     "type": "string",
+     "enum": [
+      "image",
+      "file",
+      "voice",
+      "slides"
+     ]
+    },
+    "filename": {
+     "type": "string"
+    },
+    "url": {
+     "type": "string"
+    },
+    "path": {
+     "type": "string"
+    },
+    "content_type": {
+     "type": "string"
+    },
+    "file_uid": {
+     "type": "string"
+    },
+    "version_uid": {
+     "type": "string"
+    },
+    "cover_image": {
+     "type": "string"
+    },
+    "cover_image_status": {
+     "type": "string",
+     "enum": [
+      "ready",
+      "pending",
+      "unsupported"
+     ]
+    }
+   }
+  },
+  "Skill": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "owner_type": {
+     "type": "string",
+     "enum": [
+      "personal",
+      "official",
+      "team",
+      "project",
+      "app",
+      "hub",
+      "device",
+      "unknown"
+     ]
+    },
+    "creator_info": {
+     "type": "object",
+     "properties": {
+      "user_id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      }
+     }
+    },
+    "created_at": {
+     "type": "integer",
+     "format": "int64"
+    },
+    "updated_at": {
+     "type": "integer",
+     "format": "int64"
+    }
+   }
+  }
+ }
+}

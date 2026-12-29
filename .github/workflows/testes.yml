@@ -1,0 +1,32 @@
+name: Testes
+
+# Roda a cada mudança no código do agente, em qualquer branch. Usa Manus e GitHub simulados: sem segredos e sem gastar créditos.
+on:
+  push:
+    # O histórico gravado na main a cada execução (state/) não dispara os testes.
+    paths: ["agent/**", "tests/**", "config.json", ".github/workflows/testes.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true  # um envio novo dispensa os testes do anterior
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -s tests -v

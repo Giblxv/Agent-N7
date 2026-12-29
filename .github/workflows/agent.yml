@@ -6,8 +6,20 @@ on:
     # acabarem; enquanto não houver créditos, as execuções terminam na hora.
     # (O GitHub pode atrasar execuções agendadas em alguns minutos.)
     - cron: "*/15 * * * *"
+  # Mudou o config.json (tirou a pausa, trocou o foco)? Começa na hora, sem depender do agendamento, que às vezes falha.
+  push:
+    branches: [main]
+    paths: [config.json]
   workflow_dispatch:
     inputs:
+      foco:
+        description: "O que melhorar nesta execução (vazio = o foco do config.json)"
+        type: string
+        default: ""
+      ciclos:
+        description: "Quantos ciclos fazer com esse foco (vazio = até acabar o tempo ou os créditos). Depois volta ao normal"
+        type: string
+        default: ""
       dry_run:
         description: "Só mostrar o que faria, sem gastar créditos"
         type: boolean
@@ -17,31 +29,36 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: write
-  actions: write
-
-concurrency:
-  group: agent-n7
-  cancel-in-progress: false
+permissions: {}  # cada job pede só o que usa
 
 jobs:
   run:
+    # Um agente por vez. A trava vale só para este job, e não para a espera do job "proxima":
+    # assim um Run workflow feito durante a pausa começa na hora.
+    concurrency:
+      group: agent-n7
+      cancel-in-progress: false
+      queue: max  # quem chega espera a vez; sem isto, o agendamento derruba um Run workflow que está na fila
+    permissions:
+      contents: write  # salvar o histórico
+      issues: write  # avisar você, neste repositório, quando algo só anda com você
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Sempre a versão mais nova da main (com o histórico gravado pela execução anterior).
           ref: main
           # Não deixa o token salvo na pasta (o código gerado não deve conseguir lê-lo).
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
       - name: Rodar agente
+        # Menos que o limite do job: se este passo estourar, os seguintes ainda salvam o histórico.
+        timeout-minutes: 335
         env:
           # Pode usar um segredo só com todas as chaves separadas por vírgula,
           # ou um segredo por chave (MANUS_API_KEY_1 ... MANUS_API_KEY_10). Os dois juntos também funcionam.
@@ -59,6 +76,8 @@ jobs:
           MANUS_API_KEY_10: ${{ secrets.MANUS_API_KEY_10 }}
           GH_TOKEN: ${{ secrets.GH_PAT }}
           DRY_RUN: ${{ inputs.dry_run }}
+          AGENT_FOCUS: ${{ inputs.foco }}
+          AGENT_MAX_CYCLES: ${{ inputs.ciclos }}
           DIAGNOSTICO: ${{ inputs.diagnostico }}
         run: |
           if [ "$DIAGNOSTICO" = "true" ]; then
@@ -72,26 +91,43 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: |
-          if [ -n "$(git status --porcelain state)" ]; then
-            git config user.name "agent-n7"
-            git config user.email "agent-n7@users.noreply.github.com"
-            git add state
-            git commit -m "Atualiza histórico do agente"
-            git pull --rebase --quiet "https://x-access-token:${TOKEN}@github.com/${REPO}.git" main || true
-            git push "https://x-access-token:${TOKEN}@github.com/${REPO}.git" HEAD:main
-          fi
+        run: bash agent/salvar_estado.sh "https://x-access-token:${TOKEN}@github.com/${REPO}.git"
+
+      - name: Avisar o dono
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python agent/avisar.py
+
+      # Patches que a Manus entregou e não entraram no PR: ficam 30 dias no fim da página da execução.
+      - name: Guardar entregas recusadas
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: entregas-recusadas
+          path: saida/
+          if-no-files-found: ignore
+          retention-days: 30
 
   # O agendamento do GitHub (schedule) tem falhado neste repositório. Este job garante a
   # continuidade: espera até a próxima janela de trabalho (créditos renovados ou fim da pausa,
   # no mínimo 2 minutos) e dispara a próxima execução. Assim o agente roda sem parar.
   proxima:
     needs: run
-    if: ${{ always() && inputs.diagnostico != true && inputs.dry_run != true }}
+    # Uma execução cancelada por você não chama a próxima.
+    # !cancelled() e não always(): com always() o GitHub não consegue trocar a espera antiga pela nova.
+    if: ${{ !cancelled() && needs.run.result != 'cancelled' && inputs.diagnostico != true && inputs.dry_run != true }}
+    # Só uma espera por vez: a mais nova, que sabe a situação atual, substitui a anterior.
+    concurrency:
+      group: agent-n7-proxima
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      actions: write  # disparar a próxima execução
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
           persist-credentials: false
@@ -101,30 +137,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          espera=$(python3 - <<'PY'
-          import datetime as dt, json, pathlib
-          cfg = json.loads(pathlib.Path("config.json").read_text())
-          if cfg.get("pausado"):
-              print(-1)
-              raise SystemExit
-          p = pathlib.Path("state/history.json")
-          state = json.loads(p.read_text()) if p.exists() else {}
-          ate = state.get("sem_creditos_ate")
-          segundos = 0
-          if ate:
-              fim = dt.datetime.fromisoformat(ate)
-              if fim.tzinfo is None:
-                  fim = fim.replace(tzinfo=dt.timezone.utc)
-              segundos = (fim - dt.datetime.now(dt.timezone.utc)).total_seconds() + 60
-          # entre 2 min e 5h30 (limite de um job); se faltar mais, a próxima execução espera de novo
-          print(int(min(max(segundos, 2 * 60), 330 * 60)))
-          PY
-          )
+          espera=$(python3 agent/next_run.py)
           if [ "$espera" -lt 0 ]; then
             echo "Agente pausado no config.json: não vou disparar a próxima execução."
             exit 0
           fi
           echo "Esperando $((espera / 60)) min antes de disparar a próxima execução."
           sleep "$espera"
-          gh api -X POST "repos/${REPO}/actions/workflows/agent.yml/dispatches" -f ref=main
-          echo "Próxima execução disparada."
+          bash agent/disparar.sh "$REPO"

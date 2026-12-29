@@ -8,7 +8,13 @@
       "cycles_total": 0,
       "steps_per_cycle": 15,
       "work_branch": "manus/evolucao",
-      "focus": "robustez do RIP e da geração de PRT, desempenho do motor de imagem, confiabilidade da hot-folder e do servidor, experiência do painel, cobertura de testes e documentação",
+      "focus": [
+        "robustez do RIP e da geração de PRT",
+        "desempenho do motor de imagem",
+        "confiabilidade da hot-folder e do servidor",
+        "experiência do painel",
+        "cobertura de testes e documentação"
+      ],
       "test_command": "",
       "protected_paths": [
         "docs/releases/",
