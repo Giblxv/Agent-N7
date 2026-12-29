@@ -291,13 +291,45 @@ def recent_activity(repo, github, workdir, base, branch):
             "\n".join(lines) + "\n")
 
 
+def _check_runs(repo, github, sha):
+    return github.api("GET", f"/repos/{repo}/commits/{sha}/check-runs?per_page=100").get("check_runs") or []
+
+
+def wait_ci(repo_cfg, github, state, deadline):
+    """Espera o CI do ciclo anterior acabar, para o próximo não construir em cima de algo quebrado sem saber.
+
+    Esperar é de graça; um ciclo em cima do erro, não."""
+    repo, start = repo_cfg["repo"], time.time()
+    end = min(start + int(repo_cfg["ci_wait_minutes"]) * 60, deadline)
+    head = f"{repo.split('/')[0]}:{active_branch(repo_cfg, state)}"
+    said = False
+    try:
+        prs = github.api("GET", f"/repos/{repo}/pulls?state=open&head={head}") if end > start else []
+        while prs and time.time() < end:
+            runs = _check_runs(repo, github, prs[0]["head"]["sha"])
+            if runs:
+                state.setdefault("com_ci", {})[repo] = True
+            if runs and all(r.get("status", "completed") == "completed" for r in runs):
+                return
+            # Um CI que não apareceu em três minutos não vai rodar; e há repositórios sem CI nenhum.
+            if not runs and (time.time() - start > RETRY_S * 36 or not state.get("com_ci", {}).get(repo)
+                             and not _check_runs(repo, github, prs[0]["base"]["ref"])):
+                return
+            if not said:
+                said = True
+                log(f"Esperando o CI do último ciclo de {repo} terminar.")
+            time.sleep(RETRY_S * 12)
+    except Exception as e:  # noqa: BLE001
+        log("Aviso: não consegui acompanhar o CI do PR:", e)
+
+
 def failing_checks(repo, github, workdir, branch, base):
     """Checagens do CI que falham no branch de trabalho e não na base: {nome: mensagens de erro}."""
     def failing(ref):
         # O CI do último commit pode ainda estar rodando: vale o mais recente que já tem resultado.
         shas = git(["rev-list", "--first-parent", "-6", f"origin/{ref}"], cwd=workdir, check=False).stdout.split()
         for sha in shas:
-            runs = github.api("GET", f"/repos/{repo}/commits/{sha}/check-runs?per_page=100").get("check_runs") or []
+            runs = _check_runs(repo, github, sha)
             if any(r.get("conclusion") for r in runs) and all(r.get("status", "completed") == "completed" for r in runs):
                 return {str(r.get("name"))[:80]: r.get("id") for r in runs
                         if r.get("conclusion") in ("failure", "timed_out")}
@@ -794,6 +826,9 @@ def run_continuous(repos, clients, github, cfg, state, dry_run, deadline):
             log("Tempo máximo desta execução atingido. Continua na próxima.")
             break
         if not dry_run:
+            coming, balance = next_repo(repos, state, out), clients[ki].balance
+            if coming and (balance is None or balance >= clients[ki].min_credits):
+                wait_ci(coming, github, state, deadline)
             for r in repos:
                 listen(r, github, state, cfg)
             if paused_now(github):

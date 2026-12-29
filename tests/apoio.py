@@ -200,6 +200,10 @@ class Manus(Servidor):
                          "has_more": False}
         return 404, {"ok": False, "error": {"code": "not_found", "message": rota}}
 
+    def pedidos_de_tarefa(self):
+        """O texto de cada pedido de tarefa que chegou, na ordem."""
+        return [c["message"]["content"][0]["text"] for _, r, c in self.pedidos if r == "/v2/task.create"]
+
 
 class GitHubFalso(Servidor):
     def __init__(self, bare, repo=REPO):
@@ -276,7 +280,15 @@ class GitHubFalso(Servidor):
             self.conversa = [*self.conversa, (9000 + len(self.comentarios), "OWNER", corpo["body"])]
             return 201, {}
         if rota.endswith("/check-runs"):
-            return 200, {"check_runs": self.checks.get(rota.split("/")[-2], [])}
+            ref = rota.split("/")[-2]
+            achados = self.checks.get(ref) or self.checks.get(self.sha(ref)) or self.checks.get("todos", [])
+            # Um check com "demora" fica rodando por esse número de consultas.
+            for c in achados:
+                if c.get("demora"):
+                    c["demora"] -= 1
+                    return 200, {"check_runs": [{"id": c["id"], "name": c["name"], "status": "in_progress",
+                                                 "conclusion": None}]}
+            return 200, {"check_runs": [{k: v for k, v in c.items() if k != "demora"} for c in achados]}
         if rota.endswith("/annotations"):
             return 200, self.anotacoes.get(rota.split("/")[-2], [])
         return 404, {"message": "Not Found"}

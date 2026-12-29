@@ -22,6 +22,7 @@ DEFAULTS = {
     "steps_per_cycle": 15,
     "work_branch": "manus/evolucao",
     "avoid_last_areas": 3,
+    "ci_wait_minutes": 30,  # quanto esperar o CI do ciclo anterior antes de começar o próximo (0 = não espera)
     "skip_pr_if_tests_fail": True,
     "second_chance": True,  # pede a correção na mesma tarefa quando a entrega não serve
 }
@@ -29,7 +30,7 @@ DEFAULTS = {
 
 # O que cada opção aceita. Só entram as que um valor errado derrubaria no meio do trabalho.
 NUMBERS = {"max_files_per_task", "max_context_bytes", "max_file_bytes", "task_timeout_minutes", "cycles_total",
-           "steps_per_cycle", "avoid_last_areas", "max_run_minutes", "max_failures_in_row", "max_keys", "max_files",
+           "steps_per_cycle", "avoid_last_areas", "ci_wait_minutes", "max_run_minutes", "max_failures_in_row", "max_keys", "max_files",
            "tasks_per_key_per_day", "credits_reset_hour_utc", "min_credits_per_task", "max_cycles_per_run"}
 TEXTS = {"default_focus", "test_command", "base_branch", "work_branch", "repo", "mode", "agent_profile"}
 FLAGS = {"pausado", "draft_prs", "skip_pr_if_tests_fail", "second_chance"}

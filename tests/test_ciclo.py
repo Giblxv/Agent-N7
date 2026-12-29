@@ -327,6 +327,19 @@ class Tarefa(Base):
         self.assertNotIn("exit code", texto)
         self.assertIn("**CI do PR:** ❌ quebrado (testes)", m.painel())
 
+    def test_espera_o_ci_do_ciclo_anterior_antes_de_comecar_outro(self):
+        for minutos, esperado in ((30, True), (0, False)):
+            with self.subTest(minutos=minutos):
+                m = self.mundo({"cycles_total": 2, "ci_wait_minutes": minutos})
+                m.github.checks = {"todos": [{"id": 1, "name": "testes", "status": "completed", "conclusion": "failure",
+                                              "demora": 5}], m.github.sha("main"): [{"id": 2, "name": "x", "conclusion": "success"}]}
+                m.entrega_patch({"app.py": NOVO})
+                m.entrega_patch({"b.py": "b = 1\n"}, "main")
+                m.roda()
+                self.assertEqual(len(m.estado()["runs"]), 2, m.saida)
+                self.assertEqual("Esperando o CI do último ciclo" in m.saida, esperado)
+                self.assertEqual("O que falhou:\n  * testes" in m.manus.pedidos_de_tarefa()[1], esperado)
+
     def test_ci_que_nao_conserta_vira_aviso(self):
         m = self.mundo({"cycles_total": 0}, max_cycles_per_run=1)
         for i in range(4):

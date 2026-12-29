@@ -241,7 +241,7 @@ class Variedade(Base):
     """Rodízio de prioridades, tipo de melhoria e o que o dono lê de cada ciclo."""
 
     def textos(self, m):
-        return [p["message"]["content"][0]["text"] for _, r, p in m.manus.pedidos if r == CRIAR]
+        return m.manus.pedidos_de_tarefa()
 
     def test_prioridades_se_revezam(self):
         m = self.mundo({"cycles_total": 3, "focus": ["velocidade", "tela"]})

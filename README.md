@@ -56,6 +56,7 @@ Edite o `config.json`:
 | `task_timeout_minutes` | tempo máximo de cada tarefa na Manus | `90` |
 | `max_context_bytes`, `max_file_bytes` | quanto código vai em anexo para a Manus (mais código gasta mais créditos) | 400 mil e 120 mil |
 | `cycles_total`, `steps_per_cycle`, `work_branch`, `avoid_last_areas` | só no modo contínuo, explicados abaixo | `0`, `15`, `manus/evolucao`, `3` |
+| `ci_wait_minutes` | só no modo contínuo: quantos minutos esperar o CI do último ciclo antes de começar outro, para um erro não virar base do seguinte (`0` não espera) | `30` |
 | `max_files_per_task` (ou `max_files` num repositório) | só no modo de um PR: limite de arquivos alterados | `8` |
 | `skip_pr_if_tests_fail` | só no modo de um PR: não abre PR com testes quebrados | `true` |
 
@@ -108,7 +109,7 @@ Cada ciclo é uma tarefa da Manus:
 
 O agente aplica o patch no branch `manus/evolucao`, faz commit e push, e o próximo ciclo começa **a partir do resultado do anterior**.
 
-Se o CI do PR estiver quebrado, o ciclo seguinte recebe as mensagens de erro e conserta isso antes de qualquer melhoria nova. Se dois ciclos não resolverem, o painel avisa você.
+Antes de começar outro ciclo, o agente espera o CI do anterior terminar. Se o CI do PR estiver quebrado, o ciclo seguinte recebe as mensagens de erro e conserta isso antes de qualquer melhoria nova. Se dois ciclos não resolverem, o painel avisa você.
 
 Todos os ciclos se acumulam em **um único Pull Request**. A descrição dele lista o que já entrou, por tipo de melhoria, com uma frase sobre o que muda para quem usa, e o que você pode conferir abrindo o programa, em caixinhas para marcar. Ciclos que mexem no que o projeto instala vêm marcados com ⚠️. Cada ciclo vira um commit e um comentário no PR com a área trabalhada, o resumo e os 15 passos. Quando você fizer o merge, o agente começa um branch novo a partir da `main`.
 
