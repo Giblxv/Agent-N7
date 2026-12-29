@@ -67,6 +67,7 @@ class Scripts(unittest.TestCase):
             "a.js": "import x from './b.js';\nexport default x;\n", "b.js": "module.exports = () => { return 1; };\n",
             "c.js": "process.exit(9); throw 1;\n", "d.jsx.js": "const a = <div/>;\n",
             "p.html": '<script src="x.js"></script><script>let a = 1;</script><script type="text/template"><% %></script>',
+            "modelo.html": "<script>let a = {{ dados|safe }}; {% if x %}f({% endif %}</script>",
             "s.sh": "if true; then echo a; fi\n"}), [])
         ruins = self.erros({"p.html": "<script>let a = 1;</script>"}, {
             "a.js": "let x = {;\n", "p.html": "<p>x</p><script>function f( { </script>", "s.sh": "if true; then\n"})
@@ -76,9 +77,12 @@ class Scripts(unittest.TestCase):
     def test_nome_que_ninguem_criou_nem_importou(self):
         certo = ("import os\nfrom a import b as c\ntry:\n    import json\nexcept ImportError:\n    json = None\n"
                  "def f(x, *y, **z):\n    global novo\n    novo = [w for w in y if (k := w)]\n    return os, c, json, x, z, k\n"
-                 "class A:\n    v = 1\n    u = v\n    def g(self):\n        return __class__, super().g(), novo, __file__\n"
+                 "def top(q):\n    r = q\n    return r\nclass A:\n    v = 1\n    u = v\n    def g(self):\n        return __class__, super().g(), novo, __file__\n"
                  "for i in range(3):\n    print(i)\nmatch i:\n    case {'a': q}:\n        print(q)\n")
-        self.assertEqual(self.erros({}, {"a.py": certo, "b.py": "from x import *\nprint(veio_do_import)\n"}), [])
+        self.assertEqual(self.erros({}, {
+            "a.py": certo, "b.py": "from x import *\nprint(veio_do_import)\n",
+            "c.py": "try:\n    unicode\nexcept NameError:\n    print(_('oi'))\n",
+            "d.py": "globals().update(x=1)\nprint(x)\n"}), [])
         ruins = self.erros({"velho.py": "print(sumido)\n"}, {
             "a.py": certo + "def h():\n    return Path('.'), itme\n", "velho.py": "print(sumido)\nprint(1)\n"})
         self.assertEqual(ruins, ["a.py: usa nomes que não existem no arquivo (Path, itme)"])

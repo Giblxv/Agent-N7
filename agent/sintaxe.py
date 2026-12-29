@@ -54,6 +54,10 @@ def check_syntax(repo_dir, paths):
 INLINE_SCRIPT = re.compile(rb"(?is)<script(?![^>]*\ssrc\s*=)([^>]*)>(.*?)</script\s*>")
 
 
+# Página de modelo (Jinja, ERB, PHP): o trecho só vira JavaScript depois de preenchido.
+TEMPLATE = re.compile(rb"\{\{\s*[\w.|()'\" -]+\s*\}\}|\{%|<%|<\?php")
+
+
 def _script_error(data, path):
     """O erro de sintaxe de um JavaScript (solto ou dentro de uma página) ou de um script de shell, ou None.
 
@@ -62,7 +66,8 @@ def _script_error(data, path):
         return _parse_error(["bash", "-n"], [".sh"], data)
     if path.endswith((".html", ".htm")):
         blocks = [body for kind, body in INLINE_SCRIPT.findall(data)
-                  if not re.search(rb"(?i)\btype\s*=", kind) or re.search(rb"(?i)javascript|module", kind)]
+                  if not TEMPLATE.search(body)
+                  and (not re.search(rb"(?i)\btype\s*=", kind) or re.search(rb"(?i)javascript|module", kind))]
     else:
         blocks = [data]
     # O mesmo código pode ser script ou módulo: só é erro se não servir como nenhum dos dois.
@@ -121,7 +126,10 @@ def _is_toml(data):
     return True
 
 
-BUILTINS = {*dir(builtins), "__file__", "__path__", "__class__", "__annotations__", "WindowsError"}
+BUILTINS = {*dir(builtins), "__file__", "__path__", "__class__", "__annotations__", "WindowsError",
+            "__builtins__", "get_ipython",
+            "_"}  # _ é a função de tradução do gettext, instalada no Python inteiro
+DYNAMIC = re.compile(r"\bNameError\b|\bglobals\(\)|\bexec\(|\bversion_info\b|\bPY[23]\b")
 
 
 def _undefined_names(data):
@@ -135,16 +143,20 @@ def _undefined_names(data):
             tree, top = ast.parse(text), symtable.symtable(text, "x", "exec")
     except (SyntaxError, ValueError):
         return set()
-    if any(isinstance(n, ast.ImportFrom) and n.names[0].name == "*" for n in ast.walk(tree)):
-        return set()  # não dá para saber o que veio no import *
+    if DYNAMIC.search(text) or any(isinstance(n, ast.ImportFrom) and n.names[0].name == "*" for n in ast.walk(tree)):
+        return set()  # o código cria nomes enquanto roda ou cuida dos que faltam: não dá para saber só lendo
     used, known, scopes = set(), set(BUILTINS), [top]
     while scopes:
         scope = scopes.pop()
         scopes += scope.get_children()
         for symbol in scope.get_symbols():
-            if scope is top or symbol.is_global():
-                if symbol.is_referenced():
-                    used.add(symbol.get_name())
-                if symbol.is_assigned() or symbol.is_imported() or symbol.is_namespace():
-                    known.add(symbol.get_name())
+            made = symbol.is_assigned() or symbol.is_imported() or symbol.is_namespace()
+            # is_global() erra dentro de uma função chamada "top": o que ela mesma cria é dela.
+            if scope is not top and (not symbol.is_global() or symbol.is_parameter()
+                                     or made and not symbol.is_declared_global()):
+                continue
+            if symbol.is_referenced():
+                used.add(symbol.get_name())
+            if made:
+                known.add(symbol.get_name())
     return used - known
