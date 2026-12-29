@@ -600,7 +600,7 @@ def start_cycle(repo_cfg, client, github, state, cycle, dry_run):
         task_id = client.create_task(prompt, attachments, title, connectors=private)
     log(f"Ciclo {cycle}/{total_label(int(repo_cfg['cycles_total']))}: tarefa Manus {task_id}")
     pendente.note(state, client, repo, task_id, base, private, cycle=cycle,
-                  **({"pedido": request[0]} if request else {}), **({"prioridade": chosen} if chosen else {}))
+                  **({"pedido": request[0], "pedido_texto": request[1][:200]} if request else {}), **({"prioridade": chosen} if chosen else {}))
     return True
 
 
@@ -753,7 +753,10 @@ def fix_request(state, pending):
 # ---------------------------------------------------------------- Laço sem pausa
 
 def record(state, repo_cfg, rec, pending, github):
-    if pending.get("pedido") and dono.attended(state, rec["repo"], pending["pedido"], rec["result"] == "commit"):
+    given_up = pending.get("pedido") and dono.attended(state, rec["repo"], pending["pedido"], rec["result"] == "commit")
+    if pending.get("pedido") and (rec["result"] == "commit" or given_up):
+        dono.note_answered(state, pending, rec)
+    if given_up:
         dono.tell(rec["repo"], github, state, (
             f"Tentei o seu pedido {dono.MAX_TRIES} vezes e não consegui: {rec['result'].split(':')[0]}.\n\n"
             "Se ainda quiser, escreva de novo com mais detalhes ou divida em partes menores."))

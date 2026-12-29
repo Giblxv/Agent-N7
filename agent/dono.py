@@ -2,6 +2,7 @@
 import datetime as dt
 import re
 
+import history
 from registro import log
 from resposta import quiet
 
@@ -12,6 +13,7 @@ WORDS = {"pausar": ("pausar", "pause", "pausa", "parar", "pare"),
          "continuar": ("continuar", "continue", "continua", "voltar", "volte"),
          "status": ("status", "situação", "situacao", "como está", "como esta", "como está?")}
 MAX_TRIES = 2
+BIG_PR = 25  # ciclos num PR só a partir dos quais vale lembrar o dono de revisar
 
 
 def _messages(repo, github, number):
@@ -71,6 +73,14 @@ def note_pr(repo, github, state):
     if pr:
         state.setdefault("prs", {})[repo] = {"url": pr.get("html_url"), "situacao": (
             "aceito" if pr.get("merged_at") else "aberto" if pr.get("state") == "open" else "fechado")}
+        inside = sum(r.get("pr") == pr.get("html_url") and r.get("result") == "commit" for r in state["runs"])
+        key = f"revisar {repo}"
+        if state["prs"][repo]["situacao"] != "aberto":
+            history.solved(state, key)
+        elif inside >= BIG_PR and pr.get("mergeable") and key not in state.get("avisos", {}):
+            history.warn(state, key, f"O PR {pr.get('html_url')} já juntou {inside} ciclos e pode entrar no {pr['base']['ref']} "
+                                     "agora. Vale revisar e fazer o merge: quanto mais ele cresce, mais difícil fica de "
+                                     "conferir e mais fácil de dar conflito. O agente continua trabalhando enquanto isso.")
 
 
 def _pending_messages(repo, github, number, state):
@@ -170,6 +180,18 @@ def send_late(repo, github, state):
     """Envia as respostas que uma queda do GitHub segurou."""
     for text in state.get("respostas_atrasadas", {}).pop(repo, []):
         tell(repo, github, state, text)
+
+
+def note_answered(state, pending, rec):
+    """Guarda a notícia de um pedido que terminou. No PR o agente fala com a conta do dono, e o GitHub não avisa ninguém
+    do que ele mesmo escreveu; o avisar.py manda esta por outra conta."""
+    text = f"o que você pediu («{pending.get('pedido_texto', '')}»), "
+    text += (f"já está no Pull Request, no ciclo {rec['cycle']}: {rec.get('pr')}" if rec["result"] == "commit" else
+             "não deu certo em duas tentativas. Se ainda quiser, escreva de novo com mais detalhes ou em partes menores: "
+             f"https://github.com/{rec['repo']}/pull/{_last_pr_number(rec['repo'], state)}")
+    news = state.setdefault("recados", [])
+    news.append({"id": f"{rec['repo']}-{pending['pedido']}", "texto": text})
+    del news[:-10]
 
 
 def request_text(request):

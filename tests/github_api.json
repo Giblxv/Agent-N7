@@ -378,6 +378,12 @@
      "type": [
       "boolean"
      ]
+    },
+    "mergeable": {
+     "type": [
+      "boolean",
+      "null"
+     ]
     }
    }
   }
@@ -488,6 +494,12 @@
     "draft": {
      "type": [
       "boolean"
+     ]
+    },
+    "mergeable": {
+     "type": [
+      "boolean",
+      "null"
      ]
     }
    }
@@ -635,6 +647,12 @@
     "draft": {
      "type": [
       "boolean"
+     ]
+    },
+    "mergeable": {
+     "type": [
+      "boolean",
+      "null"
      ]
     }
    }

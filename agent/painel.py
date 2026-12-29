@@ -165,9 +165,7 @@ def render(state, cfg):
             lines.append(f"- **Pull request mais recente:** {pr}"
                          + (f", com {len(inside)} ciclos" if len(inside) > 1 else "")
                          + (f", {status}" if status != "aberto" else f", aberto há {days} dias" if days > 1 else "")
-                         + "."
-                         + (" Já está grande: quanto mais cresce, mais difícil de revisar e mais fácil de dar conflito. "
-                            "Vale revisar e fazer o merge." if len(inside) >= 50 and status == "aberto" else ""))
+                         + ".")
         queue = state.get("na_fila", {}).get(repo) or {}
         if queue:
             lines.append("- **Seus pedidos na fila:** " + "; ".join(f"«{_cell(t, 100)}»" for t in queue.values()) + ".")

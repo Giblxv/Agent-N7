@@ -62,7 +62,7 @@ class Painel(Base):
             self.assertIn(trecho, painel.situation(estado, cfg))
 
 
-    def test_pausa_longa_e_pr_grande_sao_explicados(self):
+    def test_pausa_longa_e_tamanho_do_pr_sao_explicados(self):
         agora = dt.datetime.now(dt.timezone.utc)
         velha = (agora - dt.timedelta(days=5)).isoformat()
         estado = {"sem_creditos_ate": (agora + dt.timedelta(hours=5)).isoformat(), "runs": [
@@ -70,7 +70,7 @@ class Painel(Base):
              "pr": "https://github.com/dono/projeto/pull/1"} for i in range(60)]}
         texto = painel.render(estado, {})
         self.assertIn("teto por mês, que zera no dia 1", texto)
-        self.assertIn("com 60 ciclos, aberto há 5 dias. Já está grande", texto)
+        self.assertIn("com 60 ciclos, aberto há 5 dias.", texto)
 
     def test_creditos_do_dia_e_do_mes(self):
         agora = dt.datetime(2026, 12, 28, 15, tzinfo=dt.timezone.utc)
@@ -216,6 +216,15 @@ class WorkflowRodando(Base):
         issues, ditos = avisa({})
         self.assertEqual([e for e, _ in issues], ["closed", "closed"])
         self.assertIn("Resolvido", ditos[-1])
+
+    def test_avisa_que_o_pedido_do_dono_ficou_pronto(self):
+        (self.pasta / "state" / "history.json").write_text(json.dumps({"runs": [], "recados": [
+            {"id": "a/b-7", "texto": "o que você pediu («x»), já está no Pull Request"}]}))
+        for _ in range(2):
+            codigo, saida = self.passo("Avisar o dono", GITHUB_REPOSITORY="eu/agente", GH_TOKEN="t" * 9)
+            self.assertEqual(codigo, 0, saida)
+        self.assertEqual([i["state"] for i in self.m.github.issues], ["closed"])
+        self.assertIn("@eu, o que você pediu («x»), já está", self.m.github.issues[0]["body"])
 
     def test_sem_segredo_ou_com_config_errado_o_aviso_sai(self):
         for env, config, esperado in (({"GH_TOKEN": ""}, None, "crie o segredo GH_PAT"),

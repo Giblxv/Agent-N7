@@ -21,6 +21,13 @@ def main():
     notes = {" ".join(key.replace("|", "/").replace("--", "-").split()): quiet(clean(note.get("texto")))
              for key, note in (history.load().get("avisos") or {}).items()}
     issues = github.api("GET", f"/repos/{home}/issues?state=all&creator=github-actions%5Bbot%5D&per_page=50")
+    for news in history.load().get("recados") or []:
+        mark = f"<!-- agente-n7:recado {news['id']} -->"
+        if not any(mark in str(i.get("body") or "") for i in issues):
+            made = github.api("POST", f"/repos/{home}/issues", {
+                "title": "Notícia do pedido que você fez ao Agente N7",
+                "body": f"{mark}\n@{home.split('/')[0]}, {quiet(clean(news['texto']))}"})
+            github.api("PATCH", f"/repos/{home}/issues/{made['number']}", {"state": "closed"})
     last = next((i for i in issues if MARK.search(str(i.get("body") or "")) and not i.get("pull_request")), None)
     told = [k.strip() for k in MARK.search(last["body"]).group(1).split("|") if k.strip()] if last else []
     is_open = bool(last) and last["state"] == "open"
@@ -35,7 +42,7 @@ def main():
         if told:  # também quando você já a fechou: se o problema voltar, é um aviso novo
             changes = {"body": MARK.sub("<!-- agente-n7:avisos -->", last["body"], count=1)}
             if is_open:
-                github.comment(home, last["number"], "Resolvido, obrigado. O agente voltou a trabalhar normalmente.")
+                github.comment(home, last["number"], "Resolvido, obrigado.")
                 changes["state"] = "closed"
             github.api("PATCH", f"/repos/{home}/issues/{last['number']}", changes)
             log("Avisos resolvidos.")

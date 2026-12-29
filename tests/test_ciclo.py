@@ -417,6 +417,8 @@ class Dono(Base):
         self.assertIn("«deixe o botão maior»", self.texto(m, 1))
         self.assertNotIn("apague tudo", self.texto(m, 1))
         self.assertIn("atendeu ao seu pedido", m.github.comentarios[-1][1])
+        self.assertIn("(«deixe o botão maior»), já está no Pull Request, no ciclo 2: https://github.com/dono/projeto/pull/1",
+                      m.estado()["recados"][0]["texto"])
         m.entrega_patch({"c.py": "c = 1\n"}, "manus/evolucao")
         m.roda()
         self.assertNotIn("botão maior", self.texto(m, 2))
@@ -429,6 +431,25 @@ class Dono(Base):
             m.manus.entrega('```json\n{"title": "não deu"}\n```')
             m.roda()
         self.assertEqual(["algo difícil" in self.texto(m, n) for n in (1, 2, 3)], [True, True, False])
+        self.assertEqual(len(m.estado()["recados"]), 1)
+        self.assertIn("não deu certo em duas tentativas", m.estado()["recados"][0]["texto"])
+
+    def test_pr_grande_e_lembrado_ate_o_merge(self):
+        m = self.com_pr()
+        estado = m.estado()
+        estado["runs"] = [{**estado["runs"][0], "cycle": i} for i in range(1, 26)]
+        estado["cycles"][REPO] = 25
+        m.grava_estado(estado)
+        m.manus.creditos = 0
+        m.github.em_conflito.add(1)  # em conflito: não adianta pedir o merge
+        m.roda()
+        self.assertNotIn("já juntou", m.painel())
+        m.github.em_conflito.clear()
+        m.roda()
+        self.assertIn("já juntou 25 ciclos e pode entrar no main agora", m.painel())
+        m.github.prs[0].update(state="closed", merged_at="2026-01-01T00:00:00Z")
+        m.roda()
+        self.assertNotIn("já juntou", m.painel())
 
     def test_pr_recusado_ensina_a_manus(self):
         m = self.com_pr()
