@@ -2693,5 +2693,20 @@
   "cycles": {
     "Giblxv/Autorip": 191
   },
-  "sem_creditos_ate": "2026-12-29T12:00+00:00"
+  "prs": {
+    "Giblxv/Autorip": {
+      "url": "https://github.com/Giblxv/Autorip/pull/153",
+      "situacao": "aberto"
+    }
+  },
+  "na_fila": {
+    "Giblxv/Autorip": {}
+  },
+  "respondidos": {
+    "Giblxv/Autorip": []
+  },
+  "sem_creditos_ate": "2026-12-30T12:00+00:00",
+  "motivo_pausa": "sem créditos",
+  "parado_desde": "2026-12-29T12:04+00:00",
+  "saldo": 20
 }
