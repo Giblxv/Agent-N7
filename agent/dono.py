@@ -201,8 +201,6 @@ def request_text(request):
 
 def note_refused(state, repo, last_pr):
     """PR fechado sem merge: as melhorias dele foram recusadas e não devem voltar."""
-    if not last_pr or last_pr.get("state") != "closed" or last_pr.get("merged_at"):
-        return
     refused = state.setdefault("recusados", {}).setdefault(repo, [])
     titles = [r["title"] for r in state["runs"]
               if r.get("repo") == repo and r.get("pr") == last_pr.get("html_url") and r.get("title")]

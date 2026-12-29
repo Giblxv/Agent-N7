@@ -4,10 +4,14 @@ import json
 import shutil
 import subprocess
 import sys
+import types
 import unittest
+import unittest.mock
 
 import contrato
 from apoio import RAIZ, REPO, Mundo, sh
+import dono
+import history
 import painel
 import registro
 import settings
@@ -71,6 +75,16 @@ class Painel(Base):
         texto = painel.render(estado, {})
         self.assertIn("teto por mês, que zera no dia 1", texto)
         self.assertIn("com 60 ciclos, aberto há 5 dias.", texto)
+
+    def test_so_lembra_do_merge_quando_o_github_confirma_que_da(self):
+        url = "https://github.com/dono/projeto/pull/1"
+        for mergeable, lembra in ((None, False), (False, False), (True, True)):  # None: o GitHub ainda está calculando
+            estado = {"runs": [{"repo": REPO, "cycle": i, "result": "commit", "pr": url} for i in range(30)]}
+            github = types.SimpleNamespace(api=lambda *_, m=mergeable: {
+                "html_url": url, "state": "open", "merged_at": None, "mergeable": m, "base": {"ref": "main"}})
+            with unittest.mock.patch.object(history, "save"):
+                dono.note_pr(REPO, github, estado)
+            self.assertEqual(bool(estado.get("avisos")), lembra)
 
     def test_creditos_do_dia_e_do_mes(self):
         agora = dt.datetime(2026, 12, 28, 15, tzinfo=dt.timezone.utc)
