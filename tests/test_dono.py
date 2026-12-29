@@ -226,6 +226,7 @@ class WorkflowRodando(Base):
             self.assertEqual(codigo, 1, saida)
             self.passo("Avisar o dono", GITHUB_REPOSITORY="eu/agente", GH_TOKEN="t" * 9)
             self.assertIn(esperado, self.m.github.issues[-1]["body"])
+            self.assertEqual(self.m.github.issues[-1]["body"].count("\n- "), 1)  # o que já foi arrumado saiu da lista
             self.assertIn(esperado, (self.pasta / "state" / "PAINEL.md").read_text())
 
     def test_pausado_nao_dispara(self):
