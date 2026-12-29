@@ -20,11 +20,13 @@ QUEDAS = {"manus": ["/v2/task.create", "/v2/task.detail", "/v2/task.listMessages
 
 
 class Vida:
-    def __init__(self, semente):
+    def __init__(self, semente, outro=False):
         self.r = random.Random(semente)
         self.m = Mundo({"cycles_total": 0, "focus": ["velocidade", "tela", "testes"]},
                        {f"m{i}.py": f"a = {i}\nb = {i}\nc = {i}\n" for i in range(12)},
                        max_cycles_per_run=2, max_failures_in_row=3)
+        if outro:  # um segundo repositório, onde ninguém mexe, divide os ciclos com o primeiro
+            self.m.outro_repo(cycles_total=0)
         self.m.manus.custo = 20
         self.m.manus.improvisa = self.resolve_conflito
         self.semente, self.eventos, self.n = semente, [], 0
@@ -132,6 +134,10 @@ class Vida:
         yield "erro sem tratamento", "Traceback" in m.saida
         yield "mexeu na main", m.github.sha("main") != main
         tarefas = [x["task"] for x in runs if x.get("task")]
+        do_outro = [x for x in runs if x["repo"] != REPO]
+        yield "um repositório parou de ser trabalhado", (
+            self.m.github.outros and not e.get("pausados") and len(runs) > 12 and len(do_outro) < len(runs) // 4)
+        runs, novos = ([x for x in lista if x["repo"] == REPO] for lista in (runs, novos))
         yield "tarefa paga e esquecida", set(m.manus.tarefas) - {*tarefas, (e.get("pendente") or {}).get("task")}
         yield "tarefa contada duas vezes", len(tarefas) != len(set(tarefas))
         ciclos = [x["cycle"] for x in runs]
@@ -155,8 +161,8 @@ class Vida:
         yield "respondeu duas vezes ao mesmo pedido", respostas > len(pedidos)
 
 
-def vive(semente, passos):
-    vida = Vida(semente)
+def vive(semente, passos, outro=False):
+    vida = Vida(semente, outro)
     try:
         for _ in range(passos):
             vida.passo()
@@ -170,7 +176,7 @@ class Semanas(unittest.TestCase):
     def test_semanas_sorteadas(self):
         for semente in range(max(1, int(os.environ.get("CAOS", 6)) // 3)):
             with self.subTest(semente=semente):
-                vive(semente, 10)
+                vive(semente, 10, outro=semente % 2 == 1)
 
 
 if __name__ == "__main__":

@@ -110,7 +110,7 @@ O agente aplica o patch no branch `manus/evolucao`, faz commit e push, e o próx
 
 Se o CI do PR estiver quebrado, o ciclo seguinte recebe as mensagens de erro e conserta isso antes de qualquer melhoria nova. Se dois ciclos não resolverem, o painel avisa você.
 
-Todos os ciclos se acumulam em **um único Pull Request**. A descrição dele lista o que já entrou, por tipo de melhoria, com uma frase sobre o que muda para quem usa. Ciclos que mexem no que o projeto instala vêm marcados com ⚠️. Cada ciclo vira um commit e um comentário no PR com a área trabalhada, o resumo e os 15 passos. Quando você fizer o merge, o agente começa um branch novo a partir da `main`.
+Todos os ciclos se acumulam em **um único Pull Request**. A descrição dele lista o que já entrou, por tipo de melhoria, com uma frase sobre o que muda para quem usa, e o que você pode conferir abrindo o programa, em caixinhas para marcar. Ciclos que mexem no que o projeto instala vêm marcados com ⚠️. Cada ciclo vira um commit e um comentário no PR com a área trabalhada, o resumo e os 15 passos. Quando você fizer o merge, o agente começa um branch novo a partir da `main`.
 
 Os ciclos rodam um atrás do outro até acontecer uma destas coisas:
 - os créditos de todas as chaves acabarem;

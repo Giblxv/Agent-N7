@@ -265,7 +265,7 @@ class Variedade(Base):
     def test_beneficio_ideias_e_dependencias_no_pr(self):
         m = self.mundo({"cycles_total": 2})
         m.entrega_patch({"requirements.txt": "x\n", "logo.bin": b"\0\1\2"}, titulo="Cache da prévia",
-                        meta={"benefit": "A prévia abre na hora."})
+                        meta={"benefit": "A prévia abre na hora.", "how_to_check": "Abra Artes e\ntoque numa."})
         m.entrega_patch({"b.py": "b = 1\n"}, titulo="Testes da fila")
         m.roda()
         comentario, corpo = m.github.comentarios[0][1], m.github.prs[0]["body"]
@@ -273,9 +273,22 @@ class Variedade(Base):
         self.assertIn("mudou o que o projeto instala (requirements.txt) e trouxe arquivo binário novo (logo.bin)",
                       comentario)
         self.assertIn("comente `agente: ` e a ideia", comentario)
+        self.assertIn("**Como conferir:** Abra Artes e toque numa.", comentario)
         self.assertIn("**Desempenho** (1)\n- **Ciclo 1:** Cache da prévia. A prévia abre na hora. ⚠️ mudou", corpo)
         self.assertIn("**Testes** (1)\n- **Ciclo 2:** Testes da fila", corpo)
         self.assertNotIn("Confira", m.github.comentarios[1][1])
+
+    def test_caixinhas_marcadas_pelo_dono_continuam_marcadas(self):
+        m = self.mundo({"cycles_total": 0}, max_cycles_per_run=2)
+        for i in (1, 2):
+            m.entrega_patch({f"n{i}.py": "n = 1\n"}, meta={"how_to_check": f"Toque em {i}."})
+        m.roda()
+        pr = m.github.prs[0]
+        self.assertIn("- [ ] Ciclo 1: Toque em 1.\n- [ ] Ciclo 2: Toque em 2.", pr["body"])
+        pr["body"] = pr["body"].replace("[ ] Ciclo 1", "[x] Ciclo 1")
+        m.entrega_patch({"n3.py": "n = 1\n"}, meta={"how_to_check": "Toque em 3."})
+        m.roda()
+        self.assertIn("- [x] Ciclo 1: Toque em 1.\n- [ ] Ciclo 2: Toque em 2.\n- [ ] Ciclo 3: Toque em 3.", pr["body"])
 
     def test_site_novo_no_codigo_e_destacado(self):
         m = self.mundo({"cycles_total": 2}, {"app.py": "u = 'https://api.conhecido.com/a'\n"})
@@ -293,7 +306,7 @@ class Variedade(Base):
         m.roda()
         estado = m.estado()
         estado["cycles"][REPO] = 191
-        estado["runs"] = [{"repo": REPO, "cycle": i, "result": "commit", "title": "T" * 150, "beneficio": "b" * 300,
+        estado["runs"] = [{"repo": REPO, "cycle": i, "result": "commit", "title": "T" * 150, "beneficio": "b" * 300, "como_conferir": "v" * 400,
                            "conferir": ["c" * 400], "pr": m.github.prs[0]["html_url"]} for i in range(1, 192)]
         m.grava_estado(estado)
         for i in (2, 3):
@@ -448,12 +461,15 @@ class VariosRepositorios(Base):
         self.assertIn("Pausado pelo seu comentário", painel.situation(m.estado(), m.cfg, "dono/projeto"))
 
     def test_o_de_um_pr_por_dia_nao_espera_o_continuo_acabar(self):
-        m = self.mundo({"cycles_total": 0}, max_cycles_per_run=1)
+        m = self.mundo({"cycles_total": 0}, max_cycles_per_run=1, tasks_per_key_per_day=1)
         m.outro_repo(mode="pr")
+        m.outro_repo("dono/terceiro", mode="pr")
         m.manus.entrega('```json\n{"title": "T", "files": [{"path": "novo.py", "content": "a = 1\\n"}]}\n```')
         m.entrega_patch({"b.py": "b = 1\n"})
         m.roda()
-        self.assertEqual(self.ordem(m), ["outro", "projeto"], m.saida)
+        self.assertEqual(len(self.ordem(m)), 2, m.saida)
+        self.assertEqual(self.ordem(m)[1], "projeto")
+        self.assertNotIn("sem_creditos_ate", m.estado())  # o limite diário de um modo não pausa o outro
 
 
 del Base  # senão o unittest também procuraria testes nela por aqui

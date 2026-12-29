@@ -27,7 +27,7 @@ def _find_meta(text):
             or _loose_meta(text))
 
 
-FIELDS = ("title", "area", "benefit", "plan", "summary", "tests", "next_ideas", "keep_base")
+FIELDS = ("title", "area", "benefit", "how_to_check", "plan", "summary", "tests", "next_ideas", "keep_base")
 
 
 def _loose_meta(text):
@@ -105,6 +105,7 @@ def clean_meta(meta):
 
     return {"title": " ".join(text(meta.get("title"), 150).split()), "area": text(meta.get("area"), 200),
             "benefit": " ".join(text(meta.get("benefit"), 300).split()),
+            "how_to_check": " ".join(text(meta.get("how_to_check"), 400).split()),
             "summary": text(meta.get("summary"), 6000), "tests": text(meta.get("tests"), 2000),
             "plan": items(meta.get("plan"), 500)[:60], "next_ideas": items(meta.get("next_ideas"), 200)[:5],
             "files": meta.get("files"), "keep_base": items(meta.get("keep_base"), 300)}

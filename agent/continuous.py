@@ -20,6 +20,7 @@ import collections
 import datetime as dt
 import json
 import os
+import re
 import tempfile
 import time
 from pathlib import Path
@@ -89,6 +90,7 @@ ENTREGA (obrigatório)
   "title": "título curto da melhoria deste ciclo",
   "area": "área trabalhada (ex.: desempenho do motor, testes do servidor, UI)",
   "benefit": "uma frase simples, sem termos técnicos: o que muda para quem usa o programa",
+  "how_to_check": "como o dono, que não programa, confere isso abrindo o programa: onde clicar e o que tem de aparecer",
   "plan": ["passo 1 ...", "passo 2 ...", "... até o passo {steps}"],
   "summary": "o que foi feito e por quê, em português",
   "tests": "comando rodado e resultado",
@@ -408,6 +410,14 @@ def grouped_list(done):
                        for name, lines in sorted(groups.items(), key=lambda g: -len(g[1])))
 
 
+def check_list(done, old_body):
+    """O que o dono pode conferir no programa antes de aceitar o PR. As caixinhas que ele já marcou continuam marcadas."""
+    ticked = re.findall(r"(?m)^- \[[xX]\] Ciclo (\d+):", old_body)
+    lines = [f"- [{'x' if str(r['cycle']) in ticked else ' '}] Ciclo {r['cycle']}: {quiet(r['como_conferir'])}" for r in done if r.get("como_conferir")]
+    return ("\n<details><summary>Como conferir no programa antes de aceitar</summary>\n\n" + "\n".join(lines)
+            + "\n</details>\n") if lines else ""
+
+
 def update_pr_list(repo, github, pr, state, rec=None):
     """Mantém na descrição do PR a lista do que já entrou nele. O resto da descrição não é tocado."""
     done = [r for r in [*state.get("runs", []), *([rec] if rec else [])]
@@ -417,7 +427,8 @@ def update_pr_list(repo, github, pr, state, rec=None):
     before = old[:start] if start >= 0 else old + "\n\n"
     after = old[end + len(PR_END):] if 0 <= start < end else ""
     for shown in range(100, 0, -5):  # mostra menos ciclos se a descrição passar do limite do GitHub
-        block = f"{PR_START}\n### O que já entrou neste PR ({len(done)})\n\n{grouped_list(done[-shown:])}\n{PR_END}"
+        block = (f"{PR_START}\n### O que já entrou neste PR ({len(done)})\n\n{grouped_list(done[-shown:])}\n"
+                 f"{check_list(done[-shown:], old)}{PR_END}")
         if len(before + block + after) <= MAX_BODY:
             break
     body = before + block + after
@@ -569,7 +580,7 @@ def finish_cycle(repo_cfg, pending, task, github, state):
     test_cmd = repo_cfg.get("test_command") or ""
     meta, patch = parse_cycle(task)
     rec = {"title": meta["title"], "area": meta["area"], "next_ideas": meta["next_ideas"]}
-    for key, value in (("beneficio", meta["benefit"]), ("prioridade", pending.get("prioridade"))):
+    for key, value in (("beneficio", meta["benefit"]), ("como_conferir", meta["how_to_check"]), ("prioridade", pending.get("prioridade"))):
         if value:
             rec[key] = value
 
@@ -631,6 +642,7 @@ def finish_cycle(repo_cfg, pending, task, github, state):
         comment = (f"### Ciclo {cycle}/{total_label(int(repo_cfg['cycles_total']))}: {rec['title']}\n"
                    + ("**Este ciclo atendeu ao seu pedido.**\n" if pending.get("pedido") else "") +
                    (f"**O que muda para quem usa:** {meta['benefit']}\n\n" if meta["benefit"] else "")
+                   + (f"**Como conferir:** {meta['how_to_check']}\n\n" if meta["how_to_check"] else "")
                    + f"{careful}**Área:** {rec['area']}\n\n{meta['summary']}\n\n"
                    f"{size}<details><summary>Linha de raciocínio ({len(meta['plan'])} passos)</summary>\n\n{plan}"
                    f"\n</details>\n\n**Testes, segundo a Manus:** {meta['tests'] or 'não informou'}\n\n"
@@ -818,8 +830,7 @@ def run_continuous(repos, clients, github, cfg, state, dry_run, deadline):
         except (ConfigError, GitHubDenied) as e:
             history.warn(state, repo, str(e))
             out.add(repo)
-            if not next_repo(repos, state, out):
-                history.retry_later(state, 60)
+            history.retry_later(state, 60)  # deixa de valer se outro repositório criar uma tarefa
             continue
         except Exception as e:  # noqa: BLE001
             # Nada foi pago ainda. Não conta como ciclo, para uma queda longa não encher o histórico de falhas.
