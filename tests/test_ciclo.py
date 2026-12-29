@@ -441,12 +441,14 @@ class Dono(Base):
         estado["cycles"][REPO] = 25
         m.grava_estado(estado)
         m.manus.creditos = 0
-        m.github.em_conflito.add(1)  # em conflito: não adianta pedir o merge
-        m.roda()
-        self.assertNotIn("já juntou", m.painel())
-        m.github.em_conflito.clear()
         m.roda()
         self.assertIn("já juntou 25 ciclos e pode entrar no main agora", m.painel())
+        m.publica({"app.py": "outra coisa\n"})  # agora em conflito: não adianta pedir o merge
+        m.roda()
+        self.assertNotIn("já juntou", m.painel())
+        m.publica({"app.py": "def soma(a, b):\n    return a + b\n"})
+        m.roda()
+        self.assertIn("já juntou", m.painel())
         m.github.prs[0].update(state="closed", merged_at="2026-01-01T00:00:00Z")
         m.roda()
         self.assertNotIn("já juntou", m.painel())

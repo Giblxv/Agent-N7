@@ -75,7 +75,7 @@ def note_pr(repo, github, state):
             "aceito" if pr.get("merged_at") else "aberto" if pr.get("state") == "open" else "fechado")}
         inside = sum(r.get("pr") == pr.get("html_url") and r.get("result") == "commit" for r in state["runs"])
         key = f"revisar {repo}"
-        if state["prs"][repo]["situacao"] != "aberto":
+        if state["prs"][repo]["situacao"] != "aberto" or pr.get("mergeable") is False:  # em conflito, não é hora do merge
             history.solved(state, key)
         elif inside >= BIG_PR and pr.get("mergeable") and key not in state.get("avisos", {}):
             history.warn(state, key, f"O PR {pr.get('html_url')} já juntou {inside} ciclos e pode entrar no {pr['base']['ref']} "

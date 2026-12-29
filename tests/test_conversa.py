@@ -103,6 +103,10 @@ class Conflito(Base):
         self.assertIn("já está no branch principal", m.github.comentarios[1][1])
         self.assertRegex(m.painel(), "pull/1 pode ser fechado: o trabalho dele já entrou .*v2: incorpora a evolução")
         self.assertIn(b"Soma tudo.", m.arquivo("app.py", m.estado()["work_branches"][REPO]))
+        m.manus.creditos = 0  # sem créditos até o mês que vem, mas o aviso some assim que o dono fecha o PR antigo
+        m.github.prs[0]["state"] = "closed"
+        m.roda()
+        self.assertNotIn("pode ser fechado", m.painel(), m.saida)
 
     def test_pr_fechado_depois_de_entrar_por_outro_nao_e_recusa(self):
         m = self.mundo({"cycles_total": 0}, max_cycles_per_run=1)

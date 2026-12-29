@@ -220,7 +220,6 @@ class GitHubFalso(Servidor):
         self.linhas = []  # comentários em linhas do código, no formato do GitHub
         self.checks = {}  # sha -> lista de check runs
         self.anotacoes = {}  # id do check run -> lista de anotações
-        self.em_conflito = set()  # números dos PRs que não entram na base
         self.issues = []  # as do repositório do agente
 
     def confere(self, metodo, rota, params, corpo, status, resposta):
@@ -257,7 +256,10 @@ class GitHubFalso(Servidor):
             return 200, self.linhas
         if metodo == "GET" and rota.startswith(f"{base}/pulls/"):
             n = int(rota.rsplit("/", 1)[1])  # só o PR pedido sozinho diz se dá para fazer o merge
-            return 200, {**self.prs[n - 1], "mergeable": n not in self.em_conflito}
+            pr = self.prs[n - 1]
+            return 200, {**pr, "mergeable": not self.sha(pr["head"]["ref"]) or subprocess.run(
+                ["git", "merge-tree", "--write-tree", "main", pr["head"]["ref"]], cwd=self.bare,
+                capture_output=True).returncode == 0}
         if metodo == "PATCH" and rota.startswith(f"{base}/pulls/"):
             pr = self.prs[int(rota.rsplit("/", 1)[1]) - 1]
             pr.update(corpo)

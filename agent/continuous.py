@@ -143,6 +143,7 @@ def renew_branch(repo_cfg, state, old_pr, github, old_branch, files, inside, wor
         log(f"Aviso: não consegui comentar no PR #{old_pr.get('number')}: {e}")
     state.setdefault("conflitos", {}).pop(repo_cfg["repo"], None)
     state.setdefault("deixados", {})[repo_cfg["repo"]] = old_pr["number"]
+    history.solved(state, f"revisar {repo_cfg['repo']}")
     history.warn(state, f"conflito de {repo_cfg['repo']}", advice)
     log(f"Branch {old_branch} em conflito com a base; os ciclos seguem em {new}.")
     return new
@@ -151,9 +152,12 @@ def renew_branch(repo_cfg, state, old_pr, github, old_branch, files, inside, wor
 def check_left_behind(repo, github, state):
     """Tira do painel o aviso do PR que ficou para trás quando ele não está mais aberto."""
     number = state.get("deixados", {}).get(repo)
-    if number and github.api("GET", f"/repos/{repo}/pulls/{number}").get("state") != "open":
-        state["deixados"].pop(repo)
-        history.solved(state, f"conflito de {repo}")
+    try:
+        if number and github.api("GET", f"/repos/{repo}/pulls/{number}").get("state") != "open":
+            state["deixados"].pop(repo)
+            history.solved(state, f"conflito de {repo}")
+    except Exception as e:  # noqa: BLE001
+        log("Aviso: não consegui ver a situação do PR antigo:", e)
 
 
 def prepare_branch(repo_cfg, state, github, workdir, base, dry_run, starting=False):
@@ -562,8 +566,6 @@ def start_cycle(repo_cfg, client, github, state, cycle, dry_run):
 
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp) / "repo"
-        if not dry_run:
-            check_left_behind(repo, github, state)
         try:
             branch, pr = prepare_branch(repo_cfg, state, github, work, base, dry_run, starting=True)
         except conflito.Conflict as e:
@@ -774,6 +776,7 @@ def listen(repo_cfg, github, state, cfg):
     """Lê os comentários do dono no PR: responde, desfaz ciclos e anota se é para pausar. Não gasta créditos."""
     repo = repo_cfg["repo"]
     dono.note_pr(repo, github, state)
+    check_left_behind(repo, github, state)
     dono.send_late(repo, github, state)
     dono.note_pause(repo, github, state)
     undo_cycles(repo_cfg, github, state)
