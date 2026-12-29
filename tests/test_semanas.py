@@ -13,7 +13,7 @@ import unittest
 from apoio import REPO, Mundo, sh
 
 EVENTOS = {"nada": 6, "merge": 2, "squash": 1, "fecha": 1, "main": 4, "pedido": 2, "desfaz": 2, "pausa": 1, "continua": 2,
-           "status": 1, "ci": 1, "queda": 3, "sem créditos": 1}
+           "status": 1, "ci": 1, "config": 1, "fecha issue": 1, "queda": 3, "sem créditos": 1}
 DONO = ["git", "-c", "user.name=Dono", "-c", "user.email=d@x"]
 QUEDAS = {"manus": ["/v2/task.create", "/v2/task.detail", "/v2/task.listMessages"],
           "github": [f"/repos/{REPO}/pulls", f"/repos/{REPO}"]}
@@ -79,6 +79,10 @@ class Vida:
             self.comenta({"pedido": f"faça a coisa {passo}", "pausa": "pausar", "continua": "continuar"}.get(evento, evento))
         elif evento == "ci" and m.github.sha(self.branch()):
             m.github.checks = {m.github.sha(self.branch()): [{"id": 1, "name": "t", "conclusion": "failure"}]}
+        elif evento == "config":
+            m.cfg["pausado"] = not m.cfg.get("pausado")
+        elif evento == "fecha issue" and m.github.issues:
+            m.github.issues[-1]["state"] = "closed"
         elif evento == "queda":
             for servico, rotas in QUEDAS.items():
                 for rota in rotas:
@@ -120,14 +124,27 @@ class Vida:
         self.acontece(evento)
         self.prepara_entregas()
         main, antes = m.github.sha("main"), len(self.estado()["runs"])
-        m.roda()
+        saida = m.roda()
+        m.roda("avisar.py", GITHUB_REPOSITORY="dono/agente")
+        m.saida, avisos = saida, m.saida
         e = m.estado()
+        self.conferencia_dos_avisos(e, avisos)
         novos = e["runs"][antes:]
         for run in novos:
             self.resultados[run["result"].split(":")[0]] += 1
         problema = next((nome for nome, ruim in self.proibidos(e, novos, main) if ruim), None)
         if problema:
             raise AssertionError(f"{problema} (semente {self.semente}, eventos {self.eventos})\n{m.saida[-3500:]}")
+
+    def conferencia_dos_avisos(self, e, saida):
+        if "Não consegui avisar" in saida:
+            return  # o GitHub caiu: fica para a próxima
+        abertas = [i for i in self.m.github.issues if i["state"] == "open"]
+        textos = [a["texto"] for a in (e.get("avisos") or {}).values()]
+        certo = len(abertas) <= 1 and (bool(textos) or not abertas) and "Traceback" not in saida
+        certo = certo and not any("pode entrar no main agora" in t and "ficou para trás" in " ".join(textos) for t in textos)
+        if not certo:
+            raise AssertionError(f"avisos errados: {textos} x {abertas} (semente {self.semente}, {self.eventos})\n{saida}")
 
     def proibidos(self, e, novos, main):
         m, runs = self.m, e["runs"]
