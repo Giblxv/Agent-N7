@@ -1,6 +1,6 @@
 # Painel do Agente N7
 
-💤 Em pausa até 30/12 às 9h: sem créditos, desde 29/12 às 9h04. A renovação diária não trouxe créditos: a conta grátis da Manus tem um teto por mês, que zera no dia 1. O agente confere o saldo sozinho e volta assim que houver créditos.
+💤 Em pausa até 31/12 às 9h: sem créditos, desde 29/12 às 9h04. A renovação diária não trouxe créditos: a conta grátis da Manus tem um teto por mês, que zera no dia 1. O agente confere o saldo sozinho e volta assim que houver créditos.
 
 _Atualizado pelo próprio agente a cada execução. Horários de Brasília._
 
