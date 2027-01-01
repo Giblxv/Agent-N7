@@ -2748,10 +2748,31 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/176",
       "date": "2027-01-01T03:47:20+00:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 195,
+      "task": "4TmZg5fPTgTktnpybDxvdd",
+      "credits": 59,
+      "minutos": 15,
+      "title": "Tentar novamente RIPs interrompidos por falta de espaço",
+      "area": "Confiabilidade da hot-folder no modo --watch",
+      "next_ideas": [
+        "Avaliar retry seletivo para indisponibilidade temporária de unidades removíveis no watcher autônomo.",
+        "Adicionar teste de recuperação quando o disco enche depois da geração do PRT temporário, verificando que não há duplicação.",
+        "Estudar como apresentar no painel o estado de trabalhos que aguardam uma pasta de saída voltar."
+      ],
+      "beneficio": "Se faltar espaço durante o processamento, a arte fica guardada e volta a ser processada quando houver espaço, em vez de ir direto para a pasta de erros.",
+      "como_conferir": "Execute o AutoRIP em modo contínuo --watch e solte uma arte na hot-folder enquanto a unidade de saída estiver sem espaço. Confira que ela permanece na pasta interna de processamento, não em Erros; depois de liberar espaço, o PRT deve aparecer na saída e a arte em Concluídos, sem reenviá-la.",
+      "prioridade": "confiabilidade da hot-folder e do servidor",
+      "linhas": "+104 −4",
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/176",
+      "date": "2027-01-01T04:21:33+00:00"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 194
+    "Giblxv/Autorip": 195
   },
   "prs": {
     "Giblxv/Autorip": {
@@ -2765,7 +2786,7 @@
   "respondidos": {
     "Giblxv/Autorip": []
   },
-  "saldo": 257,
+  "saldo": 198,
   "work_branches": {
     "Giblxv/Autorip": "manus/evolucao-20270101-0206"
   },
@@ -2799,14 +2820,14 @@
   },
   "pendente": {
     "repo": "Giblxv/Autorip",
-    "cycle": 195,
-    "prioridade": "confiabilidade da hot-folder e do servidor",
-    "task": "4TmZg5fPTgTktnpybDxvdd",
+    "cycle": 196,
+    "prioridade": "experiência do painel",
+    "task": "jqShYZUuMxnqWoT5khoqCv",
     "base": "main",
     "privado": false,
     "skills": [],
-    "inicio": 1798776338,
+    "inicio": 1798778011,
     "tentativas": 3
   },
-  "esperar_ate": "2027-01-01T04:20+00:00"
+  "esperar_ate": "2027-01-01T04:48+00:00"
 }
