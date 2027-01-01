@@ -1,6 +1,6 @@
 # Painel do Agente N7
 
-⏳ Tarefa em andamento na Manus desde 01/01 às 2h57. A próxima execução busca o resultado.
+💤 Em pausa até 02/01 às 0h: sem créditos, desde 01/01 às 3h13.
 
 ## ⚠️ Precisa de você
 
@@ -12,18 +12,19 @@ _Atualizado pelo próprio agente a cada execução. Horários de Brasília._
 
 ## Giblxv/Autorip
 
-- **Aproveitamento:** 173 de 197 tarefas recentes viraram código.
-- **Ciclos desde o começo:** 197.
+- **Aproveitamento:** 173 de 198 tarefas recentes viraram código.
+- **Ciclos desde o começo:** 198.
 - **Custo médio:** 62 créditos por tarefa.
 - **Pull request mais recente:** https://github.com/Giblxv/Autorip/pull/176, com 6 ciclos.
 
 | Dia | Tarefas | Entraram | Créditos |
 |---|---|---|---|
-| 01/01 | 5 | 5 | 306 |
+| 01/01 | 6 | 5 | 306 |
 | 31/12 | 1 | 1 | 65 |
 
 | Quando | Ciclo | O que foi feito | Resultado | Detalhes |
 |---|---|---|---|---|
+| 01/01 03:13 | 198 | Giblxv/Autorip | ❌ erro manus |  |
 | 01/01 02:39 | 197 | [Links locais da documentação verificados no CI](https://github.com/Giblxv/Autorip/pull/176) | ✅ entrou no PR | +146 −0, 15 min, 59 créditos |
 | 01/01 02:05 | 196 | [Busca na Ajuda do painel](https://github.com/Giblxv/Autorip/pull/176) | ✅ entrou no PR | +74 −1, 31 min, 84 créditos |
 | 01/01 01:21 | 195 | [Tentar novamente RIPs interrompidos por falta de espaço](https://github.com/Giblxv/Autorip/pull/176) | ✅ entrou no PR | +104 −4, 15 min, 59 créditos |
@@ -38,6 +39,5 @@ _Atualizado pelo próprio agente a cada execução. Horários de Brasília._
 | 14/12 11:39 | 186 | [Rejeitar portas inválidas nos clientes móveis](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 | 14/12 11:23 | 185 | [Retry resiliente na leitura do histórico SQLite do PrintExp](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 | 14/12 11:14 | 184 | [Encerramento seguro do anúncio mDNS do PrintExp](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
-| 14/12 11:05 | 183 | [Tornar resiliente o cache de raízes do Google Drive](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 
 _12 habilidades configuradas não estão na sua conta da Manus: incremental-implementation, test-driven-development, debugging-and-error-recovery, code-review-and-quality, code-simplification, api-and-interface-design, frontend-ui-engineering, frontend-design, security-and-hardening, performance-optimization, documentation-and-adrs, systematic-debugging. O agente funciona sem elas; o README mostra como importar._

@@ -2810,10 +2810,17 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/176",
       "date": "2027-01-01T05:39:19+00:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 198,
+      "task": "PzvTxq2ENaC4nxYAfkwamf",
+      "result": "erro manus: Tarefa PzvTxq2ENaC4nxYAfkwamf parou por créditos: You don't have enough credits. Please upgrade via the below link to continue.\nhttps://manus.go.link/iW6sB?action=open-subscription",
+      "date": "2027-01-01T06:13:12+00:00"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 197
+    "Giblxv/Autorip": 198
   },
   "prs": {
     "Giblxv/Autorip": {
@@ -2827,7 +2834,7 @@
   "respondidos": {
     "Giblxv/Autorip": []
   },
-  "saldo": 55,
+  "saldo": null,
   "work_branches": {
     "Giblxv/Autorip": "manus/evolucao-20270101-0206"
   },
@@ -2859,16 +2866,8 @@
   "com_ci": {
     "Giblxv/Autorip": true
   },
-  "pendente": {
-    "repo": "Giblxv/Autorip",
-    "cycle": 198,
-    "prioridade": "robustez do RIP e da geração de PRT",
-    "task": "PzvTxq2ENaC4nxYAfkwamf",
-    "base": "main",
-    "privado": false,
-    "skills": [],
-    "inicio": 1798783057,
-    "tentativas": 3
-  },
-  "esperar_ate": "2027-01-01T06:12+00:00"
+  "esperar_ate": "2027-01-01T06:12+00:00",
+  "sem_creditos_ate": "2027-01-02T03:00+00:00",
+  "motivo_pausa": "sem créditos",
+  "parado_desde": "2027-01-01T06:13+00:00"
 }
