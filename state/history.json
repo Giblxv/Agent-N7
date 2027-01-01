@@ -2729,10 +2729,29 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/176",
       "date": "2027-01-01T03:12:38+00:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 194,
+      "task": "F4EUJidNaWWiyzXvhPMZPg",
+      "credits": 43,
+      "minutos": 16,
+      "title": "CI WebKit: sincronização determinística do teste de miniaturas",
+      "area": "Testes do painel e compatibilidade com WebKit",
+      "next_ideas": [
+        "Adicionar uma medição separada do tempo de abertura inicial do painel em dispositivos móveis reais.",
+        "Criar um smoke de recuperação da fila quando uma conexão HTTP é interrompida durante um envio grande."
+      ],
+      "beneficio": "A checagem de miniaturas no iPhone deixa de falhar só porque o computador do CI está lento.",
+      "como_conferir": "A tela do AutoRIP não muda com este patch. Para conferir o painel, abra-o no Safari do iPhone, entre em uma conta e role a fila: as miniaturas devem aparecer. Para conferir a correção deste ciclo, abra os Checks da pull request no GitHub e confirme que “Painel no navegador do iPhone (WebKit)” termina verde, incluindo thumbnail_ui.",
+      "linhas": "+12 −4",
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/176",
+      "date": "2027-01-01T03:47:20+00:00"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 193
+    "Giblxv/Autorip": 194
   },
   "prs": {
     "Giblxv/Autorip": {
@@ -2746,7 +2765,7 @@
   "respondidos": {
     "Giblxv/Autorip": []
   },
-  "saldo": 300,
+  "saldo": 257,
   "work_branches": {
     "Giblxv/Autorip": "manus/evolucao-20270101-0206"
   },
@@ -2760,14 +2779,7 @@
       "desde": "2027-01-01T02:06+00:00"
     }
   },
-  "ci": {
-    "Giblxv/Autorip": {
-      "quebrado": [
-        "Painel no navegador do iPhone (WebKit)"
-      ],
-      "ciclos": 1
-    }
-  },
+  "ci": {},
   "skills_faltando": [
     "incremental-implementation",
     "test-driven-development",
@@ -2787,13 +2799,14 @@
   },
   "pendente": {
     "repo": "Giblxv/Autorip",
-    "cycle": 194,
-    "task": "F4EUJidNaWWiyzXvhPMZPg",
+    "cycle": 195,
+    "prioridade": "confiabilidade da hot-folder e do servidor",
+    "task": "4TmZg5fPTgTktnpybDxvdd",
     "base": "main",
     "privado": false,
     "skills": [],
-    "inicio": 1798774260,
+    "inicio": 1798776338,
     "tentativas": 3
   },
-  "esperar_ate": "2027-01-01T03:46+00:00"
+  "esperar_ate": "2027-01-01T04:20+00:00"
 }
