@@ -1,6 +1,10 @@
 # Painel do Agente N7
 
-💤 Em pausa até 01/01 às 9h: sem créditos, desde 29/12 às 9h04. A renovação diária não trouxe créditos: a conta grátis da Manus tem um teto por mês, que zera no dia 1. O agente confere o saldo sozinho e volta assim que houver créditos.
+⏳ Tarefa em andamento na Manus desde 31/12 às 23h06. A próxima execução busca o resultado.
+
+## ⚠️ Precisa de você
+
+- O PR https://github.com/Giblxv/Autorip/pull/153 pode ser fechado: o trabalho dele já entrou no branch principal, em "2056196, v0.8.111: incorpora a evolução do Manus (ciclos 11–191) (#164)". Os ciclos novos vão para outro PR.
 
 _Atualizado pelo próprio agente a cada execução. Horários de Brasília._
 
@@ -27,3 +31,5 @@ _Atualizado pelo próprio agente a cada execução. Horários de Brasília._
 | 14/12 10:23 | 179 | [Ignorar MemAvailable negativo](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 | 14/12 10:14 | 178 | [Validar modelos ONNX vazios](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 | 14/12 10:05 | 177 | Giblxv/Autorip | ❌ erro |  |
+
+_12 habilidades configuradas não estão na sua conta da Manus: incremental-implementation, test-driven-development, debugging-and-error-recovery, code-review-and-quality, code-simplification, api-and-interface-design, frontend-ui-engineering, frontend-design, security-and-hardening, performance-optimization, documentation-and-adrs, systematic-debugging. O agente funciona sem elas; o README mostra como importar._
