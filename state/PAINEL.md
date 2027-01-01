@@ -1,29 +1,30 @@
 # Painel do Agente N7
 
-⏳ Tarefa em andamento na Manus desde 01/01 às 2h23. A próxima execução busca o resultado.
+⏳ Tarefa em andamento na Manus desde 01/01 às 2h57. A próxima execução busca o resultado.
 
 ## ⚠️ Precisa de você
 
 - O PR https://github.com/Giblxv/Autorip/pull/153 pode ser fechado: o trabalho dele já entrou no branch principal, em "2056196, v0.8.111: incorpora a evolução do Manus (ciclos 11–191) (#164)". Os ciclos novos vão para outro PR.
 
-**Créditos gastos:** 247 hoje, 312 neste mês.
+**Créditos gastos:** 306 hoje, 371 neste mês.
 
 _Atualizado pelo próprio agente a cada execução. Horários de Brasília._
 
 ## Giblxv/Autorip
 
-- **Aproveitamento:** 172 de 196 tarefas recentes viraram código.
-- **Ciclos desde o começo:** 196.
-- **Custo médio:** 62 créditos por tarefa. O saldo é de 114, para mais ou menos 2 ciclos.
-- **Pull request mais recente:** https://github.com/Giblxv/Autorip/pull/176, com 5 ciclos.
+- **Aproveitamento:** 173 de 197 tarefas recentes viraram código.
+- **Ciclos desde o começo:** 197.
+- **Custo médio:** 62 créditos por tarefa.
+- **Pull request mais recente:** https://github.com/Giblxv/Autorip/pull/176, com 6 ciclos.
 
 | Dia | Tarefas | Entraram | Créditos |
 |---|---|---|---|
-| 01/01 | 4 | 4 | 247 |
+| 01/01 | 5 | 5 | 306 |
 | 31/12 | 1 | 1 | 65 |
 
 | Quando | Ciclo | O que foi feito | Resultado | Detalhes |
 |---|---|---|---|---|
+| 01/01 02:39 | 197 | [Links locais da documentação verificados no CI](https://github.com/Giblxv/Autorip/pull/176) | ✅ entrou no PR | +146 −0, 15 min, 59 créditos |
 | 01/01 02:05 | 196 | [Busca na Ajuda do painel](https://github.com/Giblxv/Autorip/pull/176) | ✅ entrou no PR | +74 −1, 31 min, 84 créditos |
 | 01/01 01:21 | 195 | [Tentar novamente RIPs interrompidos por falta de espaço](https://github.com/Giblxv/Autorip/pull/176) | ✅ entrou no PR | +104 −4, 15 min, 59 créditos |
 | 01/01 00:47 | 194 | [CI WebKit: sincronização determinística do teste de miniaturas](https://github.com/Giblxv/Autorip/pull/176) | ✅ entrou no PR | +12 −4, 16 min, 43 créditos |
@@ -38,6 +39,5 @@ _Atualizado pelo próprio agente a cada execução. Horários de Brasília._
 | 14/12 11:23 | 185 | [Retry resiliente na leitura do histórico SQLite do PrintExp](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 | 14/12 11:14 | 184 | [Encerramento seguro do anúncio mDNS do PrintExp](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 | 14/12 11:05 | 183 | [Tornar resiliente o cache de raízes do Google Drive](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
-| 14/12 10:56 | 182 | [Corrige classificação de endereços IPv6 no cliente móvel](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 
 _12 habilidades configuradas não estão na sua conta da Manus: incremental-implementation, test-driven-development, debugging-and-error-recovery, code-review-and-quality, code-simplification, api-and-interface-design, frontend-ui-engineering, frontend-design, security-and-hardening, performance-optimization, documentation-and-adrs, systematic-debugging. O agente funciona sem elas; o README mostra como importar._

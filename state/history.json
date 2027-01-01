@@ -2790,10 +2790,30 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/176",
       "date": "2027-01-01T05:05:19+00:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 197,
+      "task": "RiJD8MxKomn9yhSTBBxiEY",
+      "credits": 59,
+      "minutos": 15,
+      "title": "Links locais da documentação verificados no CI",
+      "area": "Cobertura de testes e documentação Markdown",
+      "next_ideas": [
+        "Avaliar uma checagem separada de âncoras de seção, usando as regras de slug do GitHub.",
+        "Avaliar a cobertura de links locais em atributos HTML, caso passem a ser usados na documentação."
+      ],
+      "beneficio": "Links locais quebrados na documentação passam a ser detectados antes de chegarem a quem usa o projeto.",
+      "como_conferir": "Abra o README.md na seção “Testes” e confira a nova explicação. A mudança é de qualidade interna e não altera a interface do AutoRIP; não há uma tela ou clique no programa para verificá-la.",
+      "prioridade": "cobertura de testes e documentação",
+      "linhas": "+146 −0",
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/176",
+      "date": "2027-01-01T05:39:19+00:00"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 196
+    "Giblxv/Autorip": 197
   },
   "prs": {
     "Giblxv/Autorip": {
@@ -2807,7 +2827,7 @@
   "respondidos": {
     "Giblxv/Autorip": []
   },
-  "saldo": 114,
+  "saldo": 55,
   "work_branches": {
     "Giblxv/Autorip": "manus/evolucao-20270101-0206"
   },
@@ -2841,14 +2861,14 @@
   },
   "pendente": {
     "repo": "Giblxv/Autorip",
-    "cycle": 197,
-    "prioridade": "cobertura de testes e documentação",
-    "task": "RiJD8MxKomn9yhSTBBxiEY",
+    "cycle": 198,
+    "prioridade": "robustez do RIP e da geração de PRT",
+    "task": "PzvTxq2ENaC4nxYAfkwamf",
     "base": "main",
     "privado": false,
     "skills": [],
-    "inicio": 1798781017,
+    "inicio": 1798783057,
     "tentativas": 3
   },
-  "esperar_ate": "2027-01-01T05:38+00:00"
+  "esperar_ate": "2027-01-01T06:12+00:00"
 }
