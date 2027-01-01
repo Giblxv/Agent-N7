@@ -2769,10 +2769,31 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/176",
       "date": "2027-01-01T04:21:33+00:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 196,
+      "task": "jqShYZUuMxnqWoT5khoqCv",
+      "credits": 84,
+      "minutos": 31,
+      "title": "Busca na Ajuda do painel",
+      "area": "Experiência do painel — busca acessível na Ajuda",
+      "next_ideas": [
+        "Adicionar links nos tópicos da Ajuda que abram diretamente as configurações relacionadas.",
+        "Incluir sinônimos do vocabulário usado na gráfica para ampliar os termos encontrados pela busca.",
+        "Criar um guia curto e contextual para conferir a primeira arte de prova."
+      ],
+      "beneficio": "Quem opera encontra rapidamente a orientação certa, sem percorrer todos os tópicos.",
+      "como_conferir": "No painel, clique em Ajuda e digite varias artes sem acento: deve aparecer Várias artes numa folha com 1 resultado. Clique em Limpar busca e confira que os tópicos voltam.",
+      "prioridade": "experiência do painel",
+      "linhas": "+74 −1",
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/176",
+      "date": "2027-01-01T05:05:19+00:00"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 195
+    "Giblxv/Autorip": 196
   },
   "prs": {
     "Giblxv/Autorip": {
@@ -2786,7 +2807,7 @@
   "respondidos": {
     "Giblxv/Autorip": []
   },
-  "saldo": 198,
+  "saldo": 114,
   "work_branches": {
     "Giblxv/Autorip": "manus/evolucao-20270101-0206"
   },
@@ -2820,14 +2841,14 @@
   },
   "pendente": {
     "repo": "Giblxv/Autorip",
-    "cycle": 196,
-    "prioridade": "experiência do painel",
-    "task": "jqShYZUuMxnqWoT5khoqCv",
+    "cycle": 197,
+    "prioridade": "cobertura de testes e documentação",
+    "task": "RiJD8MxKomn9yhSTBBxiEY",
     "base": "main",
     "privado": false,
     "skills": [],
-    "inicio": 1798778011,
-    "tentativas": 6
+    "inicio": 1798781017,
+    "tentativas": 3
   },
-  "esperar_ate": "2027-01-01T05:04+00:00"
+  "esperar_ate": "2027-01-01T05:38+00:00"
 }
