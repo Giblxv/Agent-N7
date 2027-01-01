@@ -1,21 +1,29 @@
 # Painel do Agente N7
 
-⏳ Tarefa em andamento na Manus desde 31/12 às 23h06. A próxima execução busca o resultado.
+⏳ Tarefa em andamento na Manus desde 31/12 às 23h40. A próxima execução busca o resultado.
 
 ## ⚠️ Precisa de você
 
 - O PR https://github.com/Giblxv/Autorip/pull/153 pode ser fechado: o trabalho dele já entrou no branch principal, em "2056196, v0.8.111: incorpora a evolução do Manus (ciclos 11–191) (#164)". Os ciclos novos vão para outro PR.
 
+**Créditos gastos:** 65 hoje, 65 neste mês.
+
 _Atualizado pelo próprio agente a cada execução. Horários de Brasília._
 
 ## Giblxv/Autorip
 
-- **Aproveitamento:** 167 de 191 tarefas recentes viraram código.
-- **Ciclos desde o começo:** 191.
-- **Pull request mais recente:** https://github.com/Giblxv/Autorip/pull/153, com 167 ciclos, aberto há 23 dias.
+- **Aproveitamento:** 168 de 192 tarefas recentes viraram código.
+- **Ciclos desde o começo:** 192.
+- **Custo médio:** 65 créditos por tarefa. O saldo é de 235, para mais ou menos 4 ciclos.
+- **Pull request mais recente:** https://github.com/Giblxv/Autorip/pull/176.
+
+| Dia | Tarefas | Entraram | Créditos |
+|---|---|---|---|
+| 31/12 | 1 | 1 | 65 |
 
 | Quando | Ciclo | O que foi feito | Resultado | Detalhes |
 |---|---|---|---|---|
+| 31/12 23:22 | 192 | [Cancelar faixas pendentes após falha no RIP paralelo](https://github.com/Giblxv/Autorip/pull/176) | ✅ entrou no PR | +55 −0, 16 min, 65 créditos |
 | 14/12 12:36 | 191 | [JSON estrito na configuração do agente PrintExp](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 | 14/12 12:22 | 190 | [Normalização das opções do planejador de folhas](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 | 14/12 12:13 | 189 | [Diagnóstico claro de GPU ausente no backend CuPy](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
@@ -30,6 +38,5 @@ _Atualizado pelo próprio agente a cada execução. Horários de Brasília._
 | 14/12 10:39 | 180 | [Fallback para datas extremas no agente](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 | 14/12 10:23 | 179 | [Ignorar MemAvailable negativo](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 | 14/12 10:14 | 178 | [Validar modelos ONNX vazios](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
-| 14/12 10:05 | 177 | Giblxv/Autorip | ❌ erro |  |
 
 _12 habilidades configuradas não estão na sua conta da Manus: incremental-implementation, test-driven-development, debugging-and-error-recovery, code-review-and-quality, code-simplification, api-and-interface-design, frontend-ui-engineering, frontend-design, security-and-hardening, performance-optimization, documentation-and-adrs, systematic-debugging. O agente funciona sem elas; o README mostra como importar._

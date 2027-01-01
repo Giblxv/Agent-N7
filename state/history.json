@@ -2688,14 +2688,34 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/153",
       "date": "2026-12-14T15:36:18"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 192,
+      "task": "Au5tp2GLzhJe7ynJz89Aqb",
+      "credits": 65,
+      "minutos": 16,
+      "title": "Cancelar faixas pendentes após falha no RIP paralelo",
+      "area": "Robustez do RIP paralelo — execução de faixas",
+      "next_ideas": [
+        "Melhorar as mensagens apresentadas ao operador quando a decodificação de uma arte falha antes do início do RIP.",
+        "Avaliar uma comparação de PRTs produzidos por diferentes versões de Pillow para detectar incompatibilidades após atualização de dependências."
+      ],
+      "beneficio": "Se uma faixa falhar, o AutoRIP evita iniciar outras que já não serão usadas, poupando processamento.",
+      "como_conferir": "No painel, processe uma arte pela hot-folder e confirme que o PRT final aparece normalmente. A falha interna simulada não tem um acionamento normal pela interface; o caso específico é coberto por um teste automatizado que confirma o cancelamento das faixas ainda pendentes.",
+      "prioridade": "robustez do RIP e da geração de PRT",
+      "linhas": "+55 −0",
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/176",
+      "date": "2027-01-01T02:22:34+00:00"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 191
+    "Giblxv/Autorip": 192
   },
   "prs": {
     "Giblxv/Autorip": {
-      "url": "https://github.com/Giblxv/Autorip/pull/153",
+      "url": "https://github.com/Giblxv/Autorip/pull/176",
       "situacao": "aberto"
     }
   },
@@ -2705,7 +2725,7 @@
   "respondidos": {
     "Giblxv/Autorip": []
   },
-  "saldo": 300,
+  "saldo": 235,
   "work_branches": {
     "Giblxv/Autorip": "manus/evolucao-20270101-0206"
   },
@@ -2720,17 +2740,6 @@
     }
   },
   "ci": {},
-  "pendente": {
-    "repo": "Giblxv/Autorip",
-    "cycle": 192,
-    "prioridade": "robustez do RIP e da geração de PRT",
-    "task": "Au5tp2GLzhJe7ynJz89Aqb",
-    "base": "main",
-    "privado": false,
-    "skills": [],
-    "inicio": 1798769187,
-    "tentativas": 3
-  },
   "skills_faltando": [
     "incremental-implementation",
     "test-driven-development",
@@ -2745,5 +2754,19 @@
     "documentation-and-adrs",
     "systematic-debugging"
   ],
-  "esperar_ate": "2027-01-01T02:21+00:00"
+  "com_ci": {
+    "Giblxv/Autorip": true
+  },
+  "pendente": {
+    "repo": "Giblxv/Autorip",
+    "cycle": 193,
+    "prioridade": "desempenho do motor de imagem",
+    "task": "UKLgnspB9PE6Zu3MHg97zw",
+    "base": "main",
+    "privado": false,
+    "skills": [],
+    "inicio": 1798771255,
+    "tentativas": 3
+  },
+  "esperar_ate": "2027-01-01T02:55+00:00"
 }
