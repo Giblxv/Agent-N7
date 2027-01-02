@@ -2,16 +2,6 @@
   "runs": [
     {
       "repo": "Giblxv/Autorip",
-      "cycle": 3,
-      "task": "XtbsBY5GZV6kZcgnYzXNk4",
-      "title": "Ciclo automático",
-      "area": "",
-      "next_ideas": [],
-      "result": "sem patch",
-      "date": "2026-12-08T03:19:51"
-    },
-    {
-      "repo": "Giblxv/Autorip",
       "cycle": 4,
       "result": "erro manus: HTTP 404 em /v1/tasks/kbLkpXD8mmjtWuxbE7oE7w: {\"code\":5, \"message\":\"task not found\", \"details\":[]}",
       "date": "2026-12-08T03:19:56"
@@ -2878,10 +2868,28 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/176",
       "date": "2027-01-02T05:14:16+00:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 203,
+      "task": "ZvCFXVocGJWybrqkq7Pd6E",
+      "credits": 97,
+      "minutos": 28,
+      "title": "Sincronizar o teste de recuperação de conexões",
+      "area": "CI e confiabilidade dos testes do servidor HTTP — correção urgente",
+      "next_ideas": [
+        "Adicionar um teste da devolução da vaga quando a criação da thread de worker falha."
+      ],
+      "beneficio": "O CI fica menos sujeito a falhas causadas pela ordem em que o Windows agenda as threads; o comportamento do programa para quem opera não muda.",
+      "como_conferir": "Não há mudança visível ao abrir o AutoRIP. No GitHub, confira a execução do workflow Testes e veja se o job “Testes windows-2022 / Python 3.10” termina verde.",
+      "linhas": "+5 −0",
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/176",
+      "date": "2027-01-02T06:02:19+00:00"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 202
+    "Giblxv/Autorip": 203
   },
   "prs": {
     "Giblxv/Autorip": {
@@ -2895,7 +2903,7 @@
   "respondidos": {
     "Giblxv/Autorip": []
   },
-  "saldo": 129,
+  "saldo": 32,
   "work_branches": {
     "Giblxv/Autorip": "manus/evolucao-20270101-0206"
   },
@@ -2907,14 +2915,18 @@
     "conflito de Giblxv/Autorip": {
       "texto": "O PR https://github.com/Giblxv/Autorip/pull/153 pode ser fechado: o trabalho dele já entrou no branch principal, em \"2056196, v0.8.111: incorpora a evolução do Manus (ciclos 11–191) (#164)\". Os ciclos novos vão para outro PR.",
       "desde": "2027-01-01T02:06+00:00"
+    },
+    "CI de Giblxv/Autorip": {
+      "texto": "O CI do PR de Giblxv/Autorip continua quebrado (Testes windows-2022 / Python 3.13) depois de 2 ciclos tentando consertar. Dá para tirar um ciclo comentando \"agente: desfazer 12\" no PR, com o número do ciclo.",
+      "desde": "2027-01-02T06:20+00:00"
     }
   },
   "ci": {
     "Giblxv/Autorip": {
       "quebrado": [
-        "Testes windows-2022 / Python 3.10"
+        "Testes windows-2022 / Python 3.13"
       ],
-      "ciclos": 2
+      "ciclos": 3
     }
   },
   "skills_faltando": [
@@ -2936,13 +2948,13 @@
   },
   "pendente": {
     "repo": "Giblxv/Autorip",
-    "cycle": 203,
-    "task": "ZvCFXVocGJWybrqkq7Pd6E",
+    "cycle": 204,
+    "task": "nHmEhNncBnMUJ5FovyMZ9s",
     "base": "main",
     "privado": false,
     "skills": [],
-    "inicio": 1798868012,
-    "tentativas": 6
+    "inicio": 1798870842,
+    "tentativas": 3
   },
-  "esperar_ate": "2027-01-02T06:01+00:00"
+  "esperar_ate": "2027-01-02T06:35+00:00"
 }
