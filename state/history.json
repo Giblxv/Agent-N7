@@ -2817,10 +2817,30 @@
       "task": "PzvTxq2ENaC4nxYAfkwamf",
       "result": "erro manus: Tarefa PzvTxq2ENaC4nxYAfkwamf parou por créditos: You don't have enough credits. Please upgrade via the below link to continue.\nhttps://manus.go.link/iW6sB?action=open-subscription",
       "date": "2027-01-01T06:13:12+00:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 199,
+      "task": "5BG2rm4aCqVBmdU6RthahG",
+      "credits": 60,
+      "minutos": 31,
+      "title": "Propagar falhas ao finalizar o PRT",
+      "area": "Robustez do escritor PRT e ciclo de vida do arquivo",
+      "next_ideas": [
+        "Comparar a leitura e a escrita com arquivos PRT de referência obtidos de controladores autorizados, para ampliar a verificação de compatibilidade do formato.",
+        "Avaliar uma ferramenta de diagnóstico que mostre ao operador a etapa em que um RIP falhou, sem incluir dados pessoais ou conteúdo da arte."
+      ],
+      "beneficio": "Se a gravação do PRT falhar ou ficar incompleta, uma nova chamada não será confundida com sucesso; fechar novamente um PRT concluído continua seguro.",
+      "como_conferir": "No painel, envie uma arte pequena para o RIP e confira se o PRT aparece na pasta de saída configurada. O programa não oferece uma ação segura para provocar um fechamento incompleto; esse cenário é conferido pelos testes automatizados, que verificam que a falha continua visível e que o fechamento repetido após sucesso permanece normal.",
+      "prioridade": "robustez do RIP e da geração de PRT",
+      "linhas": "+34 −2",
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/176",
+      "date": "2027-01-02T03:33:19+00:00"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 198
+    "Giblxv/Autorip": 199
   },
   "prs": {
     "Giblxv/Autorip": {
@@ -2834,7 +2854,7 @@
   "respondidos": {
     "Giblxv/Autorip": []
   },
-  "saldo": 300,
+  "saldo": 240,
   "work_branches": {
     "Giblxv/Autorip": "manus/evolucao-20270101-0206"
   },
@@ -2868,14 +2888,14 @@
   },
   "pendente": {
     "repo": "Giblxv/Autorip",
-    "cycle": 199,
-    "prioridade": "robustez do RIP e da geração de PRT",
-    "task": "5BG2rm4aCqVBmdU6RthahG",
+    "cycle": 200,
+    "prioridade": "desempenho do motor de imagem",
+    "task": "9cF2Xhr4FP3Ta6YiUi3jjA",
     "base": "main",
     "privado": false,
     "skills": [],
-    "inicio": 1798858878,
-    "tentativas": 6
+    "inicio": 1798861843,
+    "tentativas": 3
   },
-  "esperar_ate": "2027-01-02T03:32+00:00"
+  "esperar_ate": "2027-01-02T04:05+00:00"
 }

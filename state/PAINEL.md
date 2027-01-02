@@ -1,29 +1,31 @@
 # Painel do Agente N7
 
-⏳ Tarefa em andamento na Manus desde 02/01 às 0h01. A próxima execução busca o resultado.
+⏳ Tarefa em andamento na Manus desde 02/01 às 0h50. A próxima execução busca o resultado.
 
 ## ⚠️ Precisa de você
 
 - O PR https://github.com/Giblxv/Autorip/pull/153 pode ser fechado: o trabalho dele já entrou no branch principal, em "2056196, v0.8.111: incorpora a evolução do Manus (ciclos 11–191) (#164)". Os ciclos novos vão para outro PR.
 
-**Créditos gastos:** 0 hoje, 371 neste mês.
+**Créditos gastos:** 60 hoje, 431 neste mês.
 
 _Atualizado pelo próprio agente a cada execução. Horários de Brasília._
 
 ## Giblxv/Autorip
 
-- **Aproveitamento:** 173 de 198 tarefas recentes viraram código.
-- **Ciclos desde o começo:** 198.
-- **Custo médio:** 62 créditos por tarefa. O saldo é de 300, para mais ou menos 5 ciclos.
-- **Pull request mais recente:** https://github.com/Giblxv/Autorip/pull/176, com 6 ciclos.
+- **Aproveitamento:** 174 de 199 tarefas recentes viraram código.
+- **Ciclos desde o começo:** 199.
+- **Custo médio:** 62 créditos por tarefa. O saldo é de 240, para mais ou menos 4 ciclos.
+- **Pull request mais recente:** https://github.com/Giblxv/Autorip/pull/176, com 7 ciclos.
 
 | Dia | Tarefas | Entraram | Créditos |
 |---|---|---|---|
+| 02/01 | 1 | 1 | 60 |
 | 01/01 | 6 | 5 | 306 |
 | 31/12 | 1 | 1 | 65 |
 
 | Quando | Ciclo | O que foi feito | Resultado | Detalhes |
 |---|---|---|---|---|
+| 02/01 00:33 | 199 | [Propagar falhas ao finalizar o PRT](https://github.com/Giblxv/Autorip/pull/176) | ✅ entrou no PR | +34 −2, 31 min, 60 créditos |
 | 01/01 03:13 | 198 | Giblxv/Autorip | ❌ erro manus |  |
 | 01/01 02:39 | 197 | [Links locais da documentação verificados no CI](https://github.com/Giblxv/Autorip/pull/176) | ✅ entrou no PR | +146 −0, 15 min, 59 créditos |
 | 01/01 02:05 | 196 | [Busca na Ajuda do painel](https://github.com/Giblxv/Autorip/pull/176) | ✅ entrou no PR | +74 −1, 31 min, 84 créditos |
@@ -38,6 +40,5 @@ _Atualizado pelo próprio agente a cada execução. Horários de Brasília._
 | 14/12 11:49 | 187 | [Validar Content-Length nas integrações HTTP](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 | 14/12 11:39 | 186 | [Rejeitar portas inválidas nos clientes móveis](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 | 14/12 11:23 | 185 | [Retry resiliente na leitura do histórico SQLite do PrintExp](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
-| 14/12 11:14 | 184 | [Encerramento seguro do anúncio mDNS do PrintExp](https://github.com/Giblxv/Autorip/pull/153) | ✅ entrou no PR |  |
 
 _12 habilidades configuradas não estão na sua conta da Manus: incremental-implementation, test-driven-development, debugging-and-error-recovery, code-review-and-quality, code-simplification, api-and-interface-design, frontend-ui-engineering, frontend-design, security-and-hardening, performance-optimization, documentation-and-adrs, systematic-debugging. O agente funciona sem elas; o README mostra como importar._
