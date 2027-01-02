@@ -2837,10 +2837,30 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/176",
       "date": "2027-01-02T03:33:19+00:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 200,
+      "task": "9cF2Xhr4FP3Ta6YiUi3jjA",
+      "credits": 36,
+      "minutos": 15,
+      "title": "Conversão uint16 mais rápida no motor de imagem",
+      "area": "Desempenho do motor de imagem — grayscale de 16 bits",
+      "next_ideas": [
+        "Medir separadamente o tempo de decodificação e o tempo de conversão em TIFFs de 16 bits provenientes de equipamentos reais.",
+        "Avaliar gargalos de leitura de imagens grandes em formatos além de grayscale, sem alterar a matemática de cor ou o formato PRT."
+      ],
+      "beneficio": "Artes em tons de cinza de 16 bits são convertidas mais rapidamente, mantendo o mesmo resultado de impressão.",
+      "como_conferir": "No painel, envie para a fila uma arte em tons de cinza de 16 bits (PNG ou TIFF) e processe o trabalho. Ele deve ficar pronto normalmente, sem virar uma imagem branca; compare a prévia e o PRT com o resultado da mesma arte antes da mudança.",
+      "prioridade": "desempenho do motor de imagem",
+      "linhas": "+14 −0",
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/176",
+      "date": "2027-01-02T04:06:16+00:00"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 199
+    "Giblxv/Autorip": 200
   },
   "prs": {
     "Giblxv/Autorip": {
@@ -2854,7 +2874,7 @@
   "respondidos": {
     "Giblxv/Autorip": []
   },
-  "saldo": 240,
+  "saldo": 204,
   "work_branches": {
     "Giblxv/Autorip": "manus/evolucao-20270101-0206"
   },
@@ -2888,14 +2908,14 @@
   },
   "pendente": {
     "repo": "Giblxv/Autorip",
-    "cycle": 200,
-    "prioridade": "desempenho do motor de imagem",
-    "task": "9cF2Xhr4FP3Ta6YiUi3jjA",
+    "cycle": 201,
+    "prioridade": "confiabilidade da hot-folder e do servidor",
+    "task": "i7fHDqAnhjWEBLAm55GVaa",
     "base": "main",
     "privado": false,
     "skills": [],
-    "inicio": 1798861843,
+    "inicio": 1798863871,
     "tentativas": 3
   },
-  "esperar_ate": "2027-01-02T04:05+00:00"
+  "esperar_ate": "2027-01-02T04:39+00:00"
 }
