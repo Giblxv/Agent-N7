@@ -2,16 +2,6 @@
   "runs": [
     {
       "repo": "Giblxv/Autorip",
-      "cycle": 2,
-      "task": "PCitfJUwRbpXeHmrBXEvKu",
-      "title": "Ciclo automático",
-      "area": "",
-      "next_ideas": [],
-      "result": "sem patch",
-      "date": "2026-12-08T03:11:59"
-    },
-    {
-      "repo": "Giblxv/Autorip",
       "cycle": 3,
       "task": "XtbsBY5GZV6kZcgnYzXNk4",
       "title": "Ciclo automático",
@@ -2868,10 +2858,30 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/176",
       "date": "2027-01-02T04:40:22+00:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 202,
+      "task": "2Z3uGyntZt3Kxw77bbBf9U",
+      "credits": 37,
+      "minutos": 15,
+      "title": "Tornar determinístico o teste de conexões no Windows",
+      "area": "CI e testes de concorrência do servidor HTTP",
+      "next_ideas": [
+        "Adicionar coleta segura do resumo de falhas do pytest no CI, sem depender do acesso administrativo aos logs completos.",
+        "Avaliar testes de saturação determinísticos para o listener móvel, em área distinta deste ajuste.",
+        "Adicionar um relatório de diagnóstico local que distinga conexões recusadas por sobrecarga, sem incluir endereços ou dados pessoais."
+      ],
+      "beneficio": "O teste de sobrecarga fica menos sujeito a falhas ocasionais por lentidão do Windows, mantendo a verificação do limite de conexões.",
+      "como_conferir": "Não há alteração visível no programa. No pull request, confira se o job “Testes windows-2022 / Python 3.13” termina com sucesso.",
+      "linhas": "+6 −5",
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/176",
+      "date": "2027-01-02T05:14:16+00:00"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 201
+    "Giblxv/Autorip": 202
   },
   "prs": {
     "Giblxv/Autorip": {
@@ -2885,7 +2895,7 @@
   "respondidos": {
     "Giblxv/Autorip": []
   },
-  "saldo": 166,
+  "saldo": 129,
   "work_branches": {
     "Giblxv/Autorip": "manus/evolucao-20270101-0206"
   },
@@ -2902,9 +2912,9 @@
   "ci": {
     "Giblxv/Autorip": {
       "quebrado": [
-        "Testes windows-2022 / Python 3.13"
+        "Testes windows-2022 / Python 3.10"
       ],
-      "ciclos": 1
+      "ciclos": 2
     }
   },
   "skills_faltando": [
@@ -2926,13 +2936,13 @@
   },
   "pendente": {
     "repo": "Giblxv/Autorip",
-    "cycle": 202,
-    "task": "2Z3uGyntZt3Kxw77bbBf9U",
+    "cycle": 203,
+    "task": "ZvCFXVocGJWybrqkq7Pd6E",
     "base": "main",
     "privado": false,
     "skills": [],
-    "inicio": 1798865926,
+    "inicio": 1798868012,
     "tentativas": 3
   },
-  "esperar_ate": "2027-01-02T05:13+00:00"
+  "esperar_ate": "2027-01-02T05:48+00:00"
 }
