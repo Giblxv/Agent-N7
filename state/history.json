@@ -2,12 +2,6 @@
   "runs": [
     {
       "repo": "Giblxv/Autorip",
-      "cycle": 4,
-      "result": "erro manus: HTTP 404 em /v1/tasks/kbLkpXD8mmjtWuxbE7oE7w: {\"code\":5, \"message\":\"task not found\", \"details\":[]}",
-      "date": "2026-12-08T03:19:56"
-    },
-    {
-      "repo": "Giblxv/Autorip",
       "cycle": 5,
       "task": "JdQMNbjq3VLtLFtdo6jXNU",
       "title": "Ciclo automático",
@@ -2886,10 +2880,17 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/176",
       "date": "2027-01-02T06:02:19+00:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 204,
+      "task": "nHmEhNncBnMUJ5FovyMZ9s",
+      "result": "erro manus: Tarefa nHmEhNncBnMUJ5FovyMZ9s parou por créditos: You don't have enough credits. Please upgrade via the below link to continue.\nhttps://manus.go.link/iW6sB?action=open-subscription",
+      "date": "2027-01-02T06:36:11+00:00"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 203
+    "Giblxv/Autorip": 204
   },
   "prs": {
     "Giblxv/Autorip": {
@@ -2903,7 +2904,7 @@
   "respondidos": {
     "Giblxv/Autorip": []
   },
-  "saldo": 32,
+  "saldo": null,
   "work_branches": {
     "Giblxv/Autorip": "manus/evolucao-20270101-0206"
   },
@@ -2917,8 +2918,8 @@
       "desde": "2027-01-01T02:06+00:00"
     },
     "CI de Giblxv/Autorip": {
-      "texto": "O CI do PR de Giblxv/Autorip continua quebrado (Testes windows-2022 / Python 3.13) depois de 2 ciclos tentando consertar. Dá para tirar um ciclo comentando \"agente: desfazer 12\" no PR, com o número do ciclo.",
-      "desde": "2027-01-02T06:20+00:00"
+      "texto": "O CI do PR de Giblxv/Autorip continua quebrado (Testes windows-2022 / Python 3.13) depois de 3 ciclos tentando consertar. Dá para tirar um ciclo comentando \"agente: desfazer 12\" no PR, com o número do ciclo.",
+      "desde": "2027-01-02T06:36+00:00"
     }
   },
   "ci": {
@@ -2926,7 +2927,7 @@
       "quebrado": [
         "Testes windows-2022 / Python 3.13"
       ],
-      "ciclos": 3
+      "ciclos": 4
     }
   },
   "skills_faltando": [
@@ -2946,15 +2947,8 @@
   "com_ci": {
     "Giblxv/Autorip": true
   },
-  "pendente": {
-    "repo": "Giblxv/Autorip",
-    "cycle": 204,
-    "task": "nHmEhNncBnMUJ5FovyMZ9s",
-    "base": "main",
-    "privado": false,
-    "skills": [],
-    "inicio": 1798870842,
-    "tentativas": 3
-  },
-  "esperar_ate": "2027-01-02T06:35+00:00"
+  "esperar_ate": "2027-01-02T06:35+00:00",
+  "sem_creditos_ate": "2027-01-03T03:00+00:00",
+  "motivo_pausa": "sem créditos",
+  "parado_desde": "2027-01-02T06:36+00:00"
 }
