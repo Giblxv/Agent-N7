@@ -2,16 +2,6 @@
   "runs": [
     {
       "repo": "Giblxv/Autorip",
-      "cycle": 1,
-      "task": "9m6MvruJNzycXRPCmx3psB",
-      "title": "Ciclo automático",
-      "area": "",
-      "next_ideas": [],
-      "result": "sem patch",
-      "date": "2026-12-08T02:58:59"
-    },
-    {
-      "repo": "Giblxv/Autorip",
       "cycle": 2,
       "task": "PCitfJUwRbpXeHmrBXEvKu",
       "title": "Ciclo automático",
@@ -2857,10 +2847,31 @@
       "result": "commit",
       "pr": "https://github.com/Giblxv/Autorip/pull/176",
       "date": "2027-01-02T04:06:16+00:00"
+    },
+    {
+      "repo": "Giblxv/Autorip",
+      "cycle": 201,
+      "task": "i7fHDqAnhjWEBLAm55GVaa",
+      "credits": 38,
+      "minutos": 15,
+      "title": "Limitar conexões simultâneas do servidor",
+      "area": "Confiabilidade do servidor HTTP e do acesso móvel",
+      "next_ideas": [
+        "Expor no diagnóstico local uma contagem agregada de conexões recusadas por sobrecarga.",
+        "Adicionar teste de saturação específico para o listener móvel, além do teste do servidor principal.",
+        "Avaliar um teto configurável por recursos disponíveis, mantendo um limite mínimo seguro."
+      ],
+      "beneficio": "Várias conexões lentas não conseguem consumir recursos sem limite nem impedir que outras pessoas abram o painel; quando há excesso temporário, o servidor pede que o aparelho tente novamente.",
+      "como_conferir": "Abra o AutoRIP e acesse o painel pelo computador ou celular; carregue a fila e o histórico e confirme que as telas respondem normalmente. O caso de excesso de conexões é verificado pelo teste automático: a conexão excedente recebe uma resposta temporária e, quando a conexão anterior termina, uma nova solicitação é atendida.",
+      "prioridade": "confiabilidade da hot-folder e do servidor",
+      "linhas": "+112 −3",
+      "result": "commit",
+      "pr": "https://github.com/Giblxv/Autorip/pull/176",
+      "date": "2027-01-02T04:40:22+00:00"
     }
   ],
   "cycles": {
-    "Giblxv/Autorip": 200
+    "Giblxv/Autorip": 201
   },
   "prs": {
     "Giblxv/Autorip": {
@@ -2874,7 +2885,7 @@
   "respondidos": {
     "Giblxv/Autorip": []
   },
-  "saldo": 204,
+  "saldo": 166,
   "work_branches": {
     "Giblxv/Autorip": "manus/evolucao-20270101-0206"
   },
@@ -2888,7 +2899,14 @@
       "desde": "2027-01-01T02:06+00:00"
     }
   },
-  "ci": {},
+  "ci": {
+    "Giblxv/Autorip": {
+      "quebrado": [
+        "Testes windows-2022 / Python 3.13"
+      ],
+      "ciclos": 1
+    }
+  },
   "skills_faltando": [
     "incremental-implementation",
     "test-driven-development",
@@ -2908,14 +2926,13 @@
   },
   "pendente": {
     "repo": "Giblxv/Autorip",
-    "cycle": 201,
-    "prioridade": "confiabilidade da hot-folder e do servidor",
-    "task": "i7fHDqAnhjWEBLAm55GVaa",
+    "cycle": 202,
+    "task": "2Z3uGyntZt3Kxw77bbBf9U",
     "base": "main",
     "privado": false,
     "skills": [],
-    "inicio": 1798863871,
+    "inicio": 1798865926,
     "tentativas": 3
   },
-  "esperar_ate": "2027-01-02T04:39+00:00"
+  "esperar_ate": "2027-01-02T05:13+00:00"
 }
