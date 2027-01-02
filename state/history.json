@@ -2834,7 +2834,7 @@
   "respondidos": {
     "Giblxv/Autorip": []
   },
-  "saldo": null,
+  "saldo": 300,
   "work_branches": {
     "Giblxv/Autorip": "manus/evolucao-20270101-0206"
   },
@@ -2866,8 +2866,16 @@
   "com_ci": {
     "Giblxv/Autorip": true
   },
-  "esperar_ate": "2027-01-01T06:12+00:00",
-  "sem_creditos_ate": "2027-01-02T03:00+00:00",
-  "motivo_pausa": "sem créditos",
-  "parado_desde": "2027-01-01T06:13+00:00"
+  "pendente": {
+    "repo": "Giblxv/Autorip",
+    "cycle": 199,
+    "prioridade": "robustez do RIP e da geração de PRT",
+    "task": "5BG2rm4aCqVBmdU6RthahG",
+    "base": "main",
+    "privado": false,
+    "skills": [],
+    "inicio": 1798858878,
+    "tentativas": 3
+  },
+  "esperar_ate": "2027-01-02T03:16+00:00"
 }

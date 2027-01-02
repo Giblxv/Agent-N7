@@ -1,12 +1,12 @@
 # Painel do Agente N7
 
-💤 Em pausa até 02/01 às 0h: sem créditos, desde 01/01 às 3h13.
+⏳ Tarefa em andamento na Manus desde 02/01 às 0h01. A próxima execução busca o resultado.
 
 ## ⚠️ Precisa de você
 
 - O PR https://github.com/Giblxv/Autorip/pull/153 pode ser fechado: o trabalho dele já entrou no branch principal, em "2056196, v0.8.111: incorpora a evolução do Manus (ciclos 11–191) (#164)". Os ciclos novos vão para outro PR.
 
-**Créditos gastos:** 306 hoje, 371 neste mês.
+**Créditos gastos:** 0 hoje, 371 neste mês.
 
 _Atualizado pelo próprio agente a cada execução. Horários de Brasília._
 
@@ -14,7 +14,7 @@ _Atualizado pelo próprio agente a cada execução. Horários de Brasília._
 
 - **Aproveitamento:** 173 de 198 tarefas recentes viraram código.
 - **Ciclos desde o começo:** 198.
-- **Custo médio:** 62 créditos por tarefa.
+- **Custo médio:** 62 créditos por tarefa. O saldo é de 300, para mais ou menos 5 ciclos.
 - **Pull request mais recente:** https://github.com/Giblxv/Autorip/pull/176, com 6 ciclos.
 
 | Dia | Tarefas | Entraram | Créditos |
